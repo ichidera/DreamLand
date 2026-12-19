@@ -1,0 +1,40 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+
+# Local caches, tooling & scratch state
+.cache/
+.scratch/
+.vite/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+playwright-report/
+test-results/
+*.zip
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Opencode & agent-local files (never published)
+AGENTS.md
+.opencode/
+opencode.json
+opencode.jsonc
+
+# Private reference material — real survey plans carry names, seals and addresses.
+# Kept local only; never shipped in the public repo.
+survey-samples/
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini

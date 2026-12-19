@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest an improvement or a new capability for DreamLand.
+title: "feat: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        DreamLand is for landowners picturing what they can do with their land. Requests that keep it simple, visual and honest about precision are the most likely to fit. Please don't include real survey plans or personal data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the landowner's situation rather than jumping straight to a UI solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds you have considered
+  - type: dropdown
+    id: precision
+    attributes:
+      label: Does this touch boundaries, measurements or honesty of results?
+      options:
+        - "Yes — affects survey maths or fit checks"
+        - "No — presentation, workflow or docs"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context (optional)
+      description: Mockups, synthetic examples, or links to relevant docs. No real survey plans or private data.

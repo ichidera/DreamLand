@@ -1,0 +1,41 @@
+:root {
+  /* Paper & ink */
+  --paper: #f2eee3;
+  --paper-deep: #e9e3d4;
+  --card: #fbf9f4;
+  --card-soft: #f6f3ea;
+  --ink: #1c2a23;
+  --ink-soft: #3c4a42;
+  --muted: #68736c;
+  --line: #ddd7c8;
+  --line-strong: #c3bca9;
+
+  /* Brand */
+  --green: #1f5b45;
+  --green-deep: #174434;
+  --green-soft: #e4ede3;
+  --green-mist: #eff4ec;
+  --clay: #a8502b;
+  --clay-soft: #f6e4d9;
+  --gold: #b9862b;
+
+  /* Status */
+  --good: #1f6a47;
+  --good-soft: #e1f0e4;
+  --warn: #9a5a12;
+  --warn-soft: #fbeccf;
+  --warn-line: #ecd3a2;
+  --danger: #a33f28;
+  --danger-soft: #f8e1d9;
+
+  /* Shape */
+  --radius-lg: 18px;
+  --radius: 12px;
+  --radius-sm: 9px;
+  --shadow-card: 0 1px 2px rgba(28, 42, 35, 0.05), 0 10px 28px -18px rgba(28, 42, 35, 0.28);
+
+  /* Type */
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace;
+}

@@ -1,0 +1,133 @@
+import { useState, type FormEvent } from 'react';
+import type { SavedLayout } from './layout-storage';
+
+function formatSavedAt(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function LayoutRow({
+  layout,
+  onOpen,
+  onDelete,
+}: {
+  layout: SavedLayout;
+  onOpen: (layout: SavedLayout) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <li className="layout-row">
+      <div className="layout-info">
+        <strong>{layout.name}</strong>
+        <small>
+          {formatSavedAt(layout.savedAt)} · {layout.items.length} {layout.items.length === 1 ? 'item' : 'items'}
+        </small>
+      </div>
+      <div className="layout-actions">
+        <button type="button" className="btn small ghost" onClick={() => onOpen(layout)}>
+          Open
+        </button>
+        <button
+          type="button"
+          className="btn small ghost danger"
+          onClick={() => onDelete(layout.id)}
+          aria-label={`Delete ${layout.name}`}
+        >
+          Delete
+        </button>
+      </div>
+    </li>
+  );
+}
+
+export function SavedLayoutsSection({
+  layouts,
+  onOpen,
+  onDelete,
+}: {
+  layouts: SavedLayout[];
+  onOpen: (layout: SavedLayout) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <section className="card saved-card" aria-label="Saved layouts">
+      <header className="saved-head">
+        <div>
+          <p className="eyebrow">On this device</p>
+          <h2>Saved layouts</h2>
+        </div>
+        <span className="pill">
+          {layouts.length} {layouts.length === 1 ? 'layout' : 'layouts'}
+        </span>
+      </header>
+      <ul className="layout-list">
+        {layouts.map((layout) => (
+          <LayoutRow key={layout.id} layout={layout} onOpen={onOpen} onDelete={onDelete} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface SavedLayoutsPanelProps {
+  layouts: SavedLayout[];
+  onSave: (name: string) => boolean;
+  onOpen: (layout: SavedLayout) => void;
+  onDelete: (id: string) => void;
+}
+
+export function SavedLayoutsPanel({ layouts, onSave, onOpen, onDelete }: SavedLayoutsPanelProps) {
+  const [name, setName] = useState(`Option ${layouts.length + 1}`);
+  const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const cleanName = name.trim() || 'Untitled layout';
+    const saved = onSave(cleanName);
+    if (saved) {
+      setStatus({ tone: 'ok', text: `Saved “${cleanName}” on this device.` });
+      setName(`Option ${layouts.length + 2}`);
+    } else {
+      setStatus({ tone: 'error', text: 'Could not save — this browser is blocking local storage.' });
+    }
+  };
+
+  return (
+    <section className="panel-section saved-panel">
+      <h3>Saved layouts</h3>
+      <p className="panel-sub">Keep options side by side and come back to them later.</p>
+      <form className="save-form" onSubmit={submit}>
+        <input
+          className="input"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          aria-label="Layout name"
+          placeholder="Option name"
+          data-testid="layout-name"
+          autoComplete="off"
+        />
+        <button type="submit" className="btn primary small" data-testid="save-layout">
+          Save
+        </button>
+      </form>
+      {status && (
+        <p className={`save-status ${status.tone === 'ok' ? 'is-ok' : 'is-error'}`} role="status">
+          {status.text}
+        </p>
+      )}
+      {layouts.length > 0 && (
+        <ul className="layout-list layout-list--compact">
+          {layouts.map((layout) => (
+            <LayoutRow key={layout.id} layout={layout} onOpen={onOpen} onDelete={onDelete} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
