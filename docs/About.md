@@ -1,0 +1,51 @@
+# About
+
+## What this is
+
+A web application that lets landowners **see their vision for their land**. A landowner brings in their plot, places what they imagine on it (a house, a farm, a road, trees, a fence), and sees it laid out to scale.
+
+It is a visualization tool. It is not a professional or legal surveying product.
+
+## Who it's for
+
+Landowners, especially first-time owners or people who have bought land and are still working out what to do with it. They don't need to know surveying, CAD or design software.
+
+## The problem
+
+A landowner usually has a land document (a survey plan) full of bearings, distances and stamps, and a picture in their head. Nothing connects the two. It's hard to tell how big a plot really feels, whether a building fits, where a road should go, or how a plan would look next to the boundaries.
+
+## What it does
+
+1. **Bring in the plot.** The owner uploads a picture of their survey plan or enters the plot's dimensions or corner points.
+2. **See the land.** The app draws the plot's shape to scale, with its size and boundaries.
+3. **Place the vision.** The owner drags buildings, roads, crops, trees and open space onto the plot.
+4. **Check how it fits.** The app shows sizes, distances to the boundary and how much of the plot is used.
+5. **Keep and share.** The owner saves their layouts, compares options and shares an image with family, partners or a builder.
+
+## Reference material
+
+The project uses survey plans as inputs and design references. The two styles gathered so far:
+
+- **Nigerian property plan**: metres, whole-circle bearings, corner beacons, proposed roads, surveyor and state-office stamps.
+- **US topographic and boundary survey**: feet, quadrant bearings, contours, trees, setbacks and easements.
+
+Both share the same core: a title block, a boundary shape, labelled corners, a bearing and distance on each edge, an area, a north arrow and a scale. The app's data model starts from those.
+
+## What this is not
+
+- Not a replacement for a licensed surveyor.
+- Not a source of legal boundaries, titles or approvals.
+- Not a design or engineering package. Layouts are for imagining and planning conversations.
+
+Every screen that shows a plot carries a notice: *"For visualization only. Confirm boundaries with a licensed surveyor."*
+
+## Principles
+
+- **Simple first.** If a landowner needs a manual, it's too complicated.
+- **Visual first.** Pictures and drag-and-drop over forms and numbers.
+- **Honest.** Clear about what it can and can't promise.
+- **Private.** A landowner's plot and plans belong to them. Real plans with names and stamps are never used as public samples.
+
+## Status
+
+Early stage. Reference plans are being collected and the core features are being defined.
