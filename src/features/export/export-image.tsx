@@ -3,6 +3,7 @@ import type { PlotGeometry } from '../../domain/survey/traverse';
 import type { LengthUnit } from '../../domain/units/units';
 import type { FitSummary } from '../../domain/vision/fit';
 import type { VisionItem } from '../../domain/vision/types';
+import type { PlotViewMode } from '../plot-view/projection/project';
 import { EXPORT_HEIGHT, EXPORT_WIDTH, ExportSheet } from './ExportSheet';
 
 const EXPORT_SCALE = 1.5;
@@ -31,6 +32,7 @@ export interface ExportInput {
   items: VisionItem[];
   fit: FitSummary;
   unit: LengthUnit;
+  viewMode?: PlotViewMode;
 }
 
 /** Render the export sheet and download it as a PNG (no server involved). */

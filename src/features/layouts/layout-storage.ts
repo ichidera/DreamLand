@@ -73,30 +73,49 @@ function isDraft(value: unknown): value is SurveyDraft {
   );
 }
 
+const RECT_KINDS: ReadonlySet<string> = new Set(['building', 'road', 'path', 'pool', 'lawn', 'crop']);
+const CIRCLE_KINDS: ReadonlySet<string> = new Set(['tree', 'plant']);
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function optionalHeightOk(value: Record<string, unknown>): boolean {
+  return value.heightM === undefined || (isFiniteNumber(value.heightM) && value.heightM > 0);
+}
+
 function isItem(value: unknown): value is VisionItem {
   if (!isRecord(value)) return false;
   const baseOk =
     typeof value.id === 'string' &&
     typeof value.label === 'string' &&
-    typeof value.x === 'number' &&
-    typeof value.y === 'number' &&
-    Number.isFinite(value.x) &&
-    Number.isFinite(value.y);
+    typeof value.kind === 'string' &&
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.y);
   if (!baseOk) return false;
   if (value.shape === 'circle') {
     return (
-      value.kind === 'tree' && typeof value.diameterM === 'number' && Number.isFinite(value.diameterM)
+      typeof value.kind === 'string' &&
+      CIRCLE_KINDS.has(value.kind) &&
+      isFiniteNumber(value.diameterM) &&
+      optionalHeightOk(value)
     );
   }
   if (value.shape === 'rect') {
     return (
-      (value.kind === 'building' || value.kind === 'road' || value.kind === 'crop') &&
-      typeof value.widthM === 'number' &&
-      typeof value.depthM === 'number' &&
-      typeof value.rotationDeg === 'number' &&
-      Number.isFinite(value.widthM) &&
-      Number.isFinite(value.depthM) &&
-      Number.isFinite(value.rotationDeg)
+      typeof value.kind === 'string' &&
+      RECT_KINDS.has(value.kind) &&
+      isFiniteNumber(value.widthM) &&
+      isFiniteNumber(value.depthM) &&
+      isFiniteNumber(value.rotationDeg) &&
+      optionalHeightOk(value)
+    );
+  }
+  if (value.shape === 'line') {
+    return (
+      value.kind === 'fence' &&
+      isFiniteNumber(value.lengthM) &&
+      isFiniteNumber(value.rotationDeg)
     );
   }
   return false;

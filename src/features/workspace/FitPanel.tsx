@@ -1,6 +1,12 @@
 import { formatArea, formatLength, type LengthUnit } from '../../domain/units/units';
 import type { FitSummary, ItemFit } from '../../domain/vision/fit';
-import { ITEM_META, type VisionItem } from '../../domain/vision/types';
+import {
+  ITEM_CATEGORIES,
+  ITEM_CATEGORY_META,
+  ITEM_META,
+  isLineItem,
+  type VisionItem,
+} from '../../domain/vision/types';
 
 interface FitPanelProps {
   fit: FitSummary;
@@ -23,9 +29,22 @@ function statusFor(itemFit: ItemFit): { label: string; tone: 'good' | 'warn' | '
   return { label: 'Outside plot', tone: 'bad' };
 }
 
-function sublineFor(itemFit: ItemFit, unit: LengthUnit, overlapNames: string[]): string {
+function sublineFor(
+  itemFit: ItemFit,
+  unit: LengthUnit,
+  overlapNames: string[],
+  isLine: boolean,
+): string {
   let text: string;
-  if (itemFit.placement === 'inside') {
+  if (isLine && itemFit.lineLengthM !== null) {
+    if (itemFit.placement === 'inside') {
+      text = `${formatLength(itemFit.lineLengthM, unit)} long · ${formatLength(itemFit.clearanceM ?? 0, unit)} to boundary`;
+    } else if (itemFit.placement === 'crossing') {
+      text = `${Math.round(itemFit.fractionInside * 100)}% of the fence line inside`;
+    } else {
+      text = 'Entire fence line sits outside the plot';
+    }
+  } else if (itemFit.placement === 'inside') {
     text = `${formatArea(itemFit.insideAreaM2, unit)} · ${formatLength(itemFit.clearanceM ?? 0, unit)} to boundary`;
   } else if (itemFit.placement === 'crossing') {
     text = `${Math.round(itemFit.fractionInside * 100)}% inside · ${formatArea(itemFit.outsideAreaM2, unit)} outside`;
@@ -40,6 +59,9 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
   const labelsById = new Map(items.map((item) => [item.id, item.label]));
   const overlapAreaM2 = fit.overlapPairs.reduce((sum, pair) => sum + pair.areaM2, 0);
   const noIssues = items.length > 0 && fit.itemsOutside.length === 0 && fit.overlapPairs.length === 0;
+  const hasFence = items.some(isLineItem);
+  const presentCategories = ITEM_CATEGORIES.filter((category) => fit.categoryAreasM2[category] > 0);
+  const showBreakdown = presentCategories.length > 0 || hasFence;
 
   return (
     <section className="panel-section fit-panel" aria-label="Fit checks">
@@ -50,7 +72,7 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
         </div>
         <div className="coverage-figure">
           <strong data-testid="coverage-pct">{formatCoverage(fit.coveragePct)}</strong>
-          <span>used</span>
+          <span>covered</span>
         </div>
       </div>
 
@@ -72,10 +94,44 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
           <dd data-testid="fit-used-area">{formatArea(fit.usedAreaM2, unit)}</dd>
         </div>
         <div>
-          <dt>Open space</dt>
+          <dt>Free ground</dt>
           <dd data-testid="fit-open-area">{formatArea(fit.openSpaceAreaM2, unit)}</dd>
         </div>
       </dl>
+
+      {showBreakdown && (
+        <div className="fit-categories" data-testid="fit-categories">
+          <p className="fit-categories-title">Land use by kind</p>
+          <ul>
+            {presentCategories.map((category) => {
+              const meta = ITEM_CATEGORY_META[category];
+              return (
+                <li key={category} title={meta.hint}>
+                  <span className="fit-category-dot" style={{ background: meta.color }} aria-hidden="true" />
+                  <span>{meta.name}</span>
+                  <strong>
+                    {formatArea(
+                      fit.categoryAreasM2[category],
+                      unit,
+                      fit.categoryAreasM2[category] < 10 ? 1 : 0,
+                    )}
+                  </strong>
+                </li>
+              );
+            })}
+          </ul>
+          {hasFence && (
+            <p className="fit-categories-note">
+              Fences are line items: length and clearance only — not counted as land area.
+            </p>
+          )}
+          {fit.overlapPairs.length > 0 && (
+            <p className="fit-categories-note">
+              Kinds can overlap; an overlap is counted under each kind above.
+            </p>
+          )}
+        </div>
+      )}
 
       {fit.itemsOutside.length > 0 && (
         <p className="fit-warning" data-testid="fit-outside-warning">
@@ -94,14 +150,14 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
       )}
       {noIssues && (
         <p className="fit-ok">
-          <span aria-hidden="true">✓</span> Everything sits inside the boundary with room to spare.
+          <span aria-hidden="true">✓</span> Everything currently sits inside the boundary.
         </p>
       )}
 
       {items.length === 0 ? (
         <p className="fit-empty">
-          Nothing placed yet. Add a house, road, crop plot or tree from the left — these numbers update as you move
-          things around.
+          Nothing placed yet. Add a house, driveway, path, pool, lawn, crop plot, tree, plant or fence
+          from the left — these numbers update as you move things around.
         </p>
       ) : (
         <ul className="fit-list">
@@ -124,7 +180,7 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
                   <span className="fit-dot" style={{ background: meta.color }} aria-hidden="true" />
                   <span className="fit-text">
                     <strong>{item.label}</strong>
-                    <small>{sublineFor(itemFit, unit, overlapNames)}</small>
+                    <small>{sublineFor(itemFit, unit, overlapNames, isLineItem(item))}</small>
                   </span>
                   <span className="fit-chips">
                     <span className={`chip ${status.tone}`}>{status.label}</span>

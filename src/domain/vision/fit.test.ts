@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { geometryFromCoordinates } from '../survey/traverse';
 import { computeFit } from './fit';
-import { createItem, type CircleItem, type RectItem, type VisionItem } from './types';
+import { createItem, type CircleItem, type LineItem, type RectItem, type VisionItem } from './types';
 
 const rectanglePlot = geometryFromCoordinates([
   { x: 0, y: 0 },
@@ -16,6 +16,10 @@ function rect(id: string, x: number, y: number, widthM: number, depthM: number, 
 
 function tree(id: string, x: number, y: number, diameterM: number): CircleItem {
   return { id, kind: 'tree', shape: 'circle', label: id, x, y, diameterM };
+}
+
+function fence(id: string, x: number, y: number, lengthM = 20, rotationDeg = 0): LineItem {
+  return { id, kind: 'fence', shape: 'line', label: id, x, y, lengthM, rotationDeg };
 }
 
 describe('computeFit', () => {
@@ -137,5 +141,65 @@ describe('computeFit', () => {
     expect(fit.itemsOutside).toEqual([]);
     expect(Object.keys(fit.items)).toHaveLength(2);
     expect(fit.usedAreaM2).toBeGreaterThan(100);
+  });
+
+  it('reports land use by kind and keeps lawn as open green space, not built', () => {
+    const lawn: RectItem = { ...rect('lawn', 10, 10, 15, 12), kind: 'lawn' }; // 180 m²
+    const house = rect('house', 35, 20, 12, 9); // 108 m²
+    const pool: RectItem = { ...rect('pool', 10, 25, 8, 4), kind: 'pool' }; // 32 m²
+    const fit = computeFit(rectanglePlot, [lawn, house, pool]);
+    expect(fit.categoryAreasM2.open).toBeCloseTo(180, 6);
+    expect(fit.categoryAreasM2.built).toBeCloseTo(108, 6);
+    expect(fit.categoryAreasM2.water).toBeCloseTo(32, 6);
+    expect(fit.categoryAreasM2.paved).toBe(0);
+    expect(fit.categoryAreasM2.planted).toBe(0);
+    expect(fit.usedAreaM2).toBeCloseTo(320, 6);
+    expect(fit.openSpaceAreaM2).toBeCloseTo(1500 - 320, 6);
+  });
+
+  it('reports a fence inside the plot by length and clearance without adding area', () => {
+    const fit = computeFit(rectanglePlot, [fence('fence', 25, 15, 20, 0)]);
+    const itemFit = fit.items.fence;
+    expect(itemFit.placement).toBe('inside');
+    expect(itemFit.footprintAreaM2).toBe(0);
+    expect(itemFit.lineLengthM).toBe(20);
+    expect(itemFit.fractionInside).toBeCloseTo(1, 9);
+    expect(itemFit.clearanceM).toBeCloseTo(15, 9);
+    expect(fit.usedAreaM2).toBe(0);
+    expect(fit.coveragePct).toBe(0);
+    expect(fit.categoryAreasM2).toEqual({ built: 0, paved: 0, planted: 0, water: 0, open: 0 });
+    expect(fit.itemsOutside).toEqual([]);
+  });
+
+  it('reports the inside fraction of a fence crossing the boundary', () => {
+    const fit = computeFit(rectanglePlot, [fence('fence', 45, 15, 20, 0)]); // x 35…55
+    expect(fit.items.fence.placement).toBe('crossing');
+    expect(fit.items.fence.fractionInside).toBeCloseTo(0.75, 9);
+    expect(fit.items.fence.clearanceM).toBeNull();
+    expect(fit.itemsOutside).toEqual(['fence']);
+    expect(fit.usedAreaM2).toBe(0);
+  });
+
+  it('reports a fence wholly outside the plot', () => {
+    const fit = computeFit(rectanglePlot, [fence('fence', 100, 15, 20, 0)]);
+    expect(fit.items.fence.placement).toBe('outside');
+    expect(fit.items.fence.fractionInside).toBe(0);
+    expect(fit.itemsOutside).toEqual(['fence']);
+  });
+
+  it('never counts fences as overlapping land area', () => {
+    const crossing = fence('fence-a', 25, 15, 20, 0);
+    const other = fence('fence-b', 25, 15, 20, 90);
+    const fit = computeFit(rectanglePlot, [crossing, other]);
+    expect(fit.overlapPairs).toEqual([]);
+    expect(fit.items['fence-a'].overlappingWith).toEqual([]);
+    expect(fit.usedAreaM2).toBe(0);
+  });
+
+  it('measures the nearest boundary distance for a fence line', () => {
+    // A horizontal segment at y = 3 is 3 m from the y = 0 boundary along its whole length.
+    const fit = computeFit(rectanglePlot, [fence('fence', 25, 3, 30, 0)]);
+    expect(fit.items.fence.placement).toBe('inside');
+    expect(fit.items.fence.clearanceM).toBeCloseTo(3, 9);
   });
 });

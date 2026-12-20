@@ -9,10 +9,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Planned
 
-- Assisted survey-plan photo import: suggest edges and corners for the owner to confirm, never auto-trusted.
-- Curved boundaries and additional item kinds (fence, open space, setback lines).
+- Photo import refinements: corner-point tables, trees/markers, handwriting and tilted photos, always owner-confirmed.
+- Curved boundaries, setbacks, easements and contours.
 - Side-by-side comparison of saved layouts.
 - Installable offline PWA and print-friendly export.
+
+## [0.2.0] - 2026-12-20
+
+Second milestone: survey photos can be read locally and assigned by hand, the vision palette covers every common land feature with resize handles, fit checks break land use down by category, and the plot can be seen as a labelled 2.5D illustration.
+
+### Added
+
+- **Local photo import (on-device OCR + tap-to-assign)**
+  - Choose or drop a survey plan image (JPEG, PNG, WebP or BMP; 25 MB limit) or use the synthetic sample plan. The photo stays in the browser.
+  - Image preparation (grayscale, contrast stretch, upscaling for small images) and Tesseract.js OCR in a Web Worker, lazily loaded only when importing. Upright pass runs first; 90°/270°/180° passes run only when the upright result looks weak.
+  - OCR engine files are copied from installed npm packages (`tesseract.js`, `@tesseract.js-data/eng`) into gitignored `public/ocr/` by `scripts/vendor-ocr-assets.mjs` at `postinstall`; no CDN or runtime fetch is used.
+  - Candidate finder recognizes whole-circle and quadrant bearings, distances, areas and unit hints, with editable/original/raw text, confidence and normalised boxes. Nothing is auto-placed.
+  - Import dialog overlays tappable candidate chips on the photo; assign chip → target or target → chip, with kind compatibility checks and plain-language refusals. Edit a value before assigning; add or remove sides (starts at four); set plotted name, stated area and inferred/overridden units; review low-confidence readings; apply into the normal editable survey entry form.
+  - Applying an import always shows a "Please check these before you trust the import" reminder on the entry screen, followed by any unreadable/low-confidence reader flags.
+  - Plans without bearings can use the area-based quadrilateral estimate from the reader contract; it is explicitly labelled as estimated rather than treated as a measured shape.
+- **Optional corrections log (off by default)**
+  - Opt-in consent toggle in the import dialog; stores corrected readings in local `localStorage` only (field, text before/after, units, confidence, app version `0.2.0`, and a small JPEG crop of the reading; capped at 120).
+  - Panel with count, saved confirmation, JSON export with privacy note, and delete; nothing is uploaded.
+- **Expanded vision catalog**
+  - Nine kinds: House (`building`), Driveway (`road`), Path, Pool, Lawn, Crop plot, Tree, Plant and Fence, with categories built, paved, planted, water and open lawn.
+  - Optional height field for House, Tree and Plant (used only for the perspective illustration; fit checks remain flat/to scale). Fence is a length-and-rotation line item.
+  - Shape-aware inspector fields (width/depth, diameter, length, height, rotation, position, label), duplicate/remove, and local-storage validation for the new kinds and shapes.
+  - Flat-view resize handles: four rectangle corners (opposite corner anchored, rotation respected, minimum sizes enforced), one circle radius handle, and two fence endpoint handles. Handles are UI-only and hidden in perspective view.
+- **2.5D perspective illustration view**
+  - `Flat | Perspective` toggle in the workspace. Perspective uses a screen-based ground projection (yaw 35°, depth squash 0.56, height scale 0.72), far-to-near depth sorting, extruded building wall faces, crown/trunk tree sprites, plant sprites, fence posts/rails and soft ground shadows.
+  - Clearly marked "Perspective illustration · not to scale"; survey labels and resize handles are disabled, and dragging moves items along the ground only. The fit panel keeps reporting flat, scaled values.
+- **Fit check expansions**
+  - Fit panel now reports Plot area, Covered, Free ground, coverage bar and land use by kind (Built, Paved, Planted, Water, Open lawn).
+  - Fence lines report inside length/outside length and boundary clearance only; fences are excluded from used area, category areas and overlap checks. Area items clipped/union-covered logic remains for footprints.
+  - Added polygon segment-inside fraction and segment-to-boundary minimum distance helpers with tests.
+- **Export updates**
+  - New export supports the active view: flat exports keep scale bar, north arrow and edge labels; perspective exports render the illustration, state "(not to scale)" in the subtitle, add an explanatory note and omit scale bar/north arrow.
+  - Legend supports all item kinds, uses line swatches for fences with length ("long"), and caps at eight entries with a "+ N more" indicator.
+- **Tests and docs**
+  - Domain tests for import candidates, reading-to-draft/area estimate, expanded catalog and fit rules, resize geometry, projection and polygon helpers; suite now 11 files / 127 tests.
+  - Updated README, CONTRIBUTING, scripts docs, visual-changelog capture script and this changelog.
+
+### Changed
+
+- Workspace palette shows all nine kinds in a two-column grid with fence spanning the row; workspace header carries the flat/perspective toggle; palette helper text explains resize and fence semantics.
+- Inspector and fit panel wording updated for the expanded catalog ("Covered" / "Free ground", land-use category breakdown, line-item notices).
+- Saved-layout storage validates new kinds, shapes and optional positive `heightM` while keeping v0.1 layouts loadable.
+- Export sheet accepts `viewMode`, renders `PerspectiveScene` when appropriate and passes the active view through the PNG export flow.
+- App version bumped to `0.2.0` (`package.json`, lockfile, corrections log metadata); `postinstall` now vendors OCR assets.
+
+### Removed
+
+- Temporary porting reference kit and specs, removed once their reading contract, adapter and guidance were implemented and verified inside DreamLand.
+
+### Visual record
+
+Second timestamped capture set — **v0.2.0**, 2026-12-20 06:03:34 UTC (details in [`visual-changelog/README.md`](visual-changelog/README.md)):
+
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_01-entry.png`
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_02-entry-preview.png`
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_03-import-photo.png`
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_04-workspace.png`
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_05-flat-resize.png`
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_06-perspective.png`
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_07-export-sheet.png`
+- `docs/visual-changelog/v0.2.0_20261220T060334Z_08-export-perspective.png`
+
+### Known limitations
+
+- Photo import reads printed measurement text only; it does not detect corner-point tables, sketches, trees/markers, seals or handwriting, and tilted/photographed plans may read poorly. OCR candidates are heuristic and can be missed or misread; owner assignment/editing is always required.
+- The optional corrections log stores data only in this browser and caps at 120 entries; exporting it is a manual JSON download.
+- Perspective is a flat-ground illustration only — no true 3D, terrain/contours, sun/shade simulation or multi-storey buildings. Heights affect illustrations only, not fit checks.
+- Fences are straight line items only; curved boundaries and curved fences are not supported. Fences do not participate in area or overlap calculations.
+- Still no zoom/pan in the workspace (the plot auto-fits the canvas), no side-by-side saved-layout compare, no PWA/offline install and no print-friendly PDF.
+- OCR engine assets add roughly 12 MB of locally served files in `public/ocr/` (generated at install, not committed); the first read can take tens of seconds depending on the device.
 
 ## [0.1.0] - 2026-12-19
 

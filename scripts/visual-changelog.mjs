@@ -6,9 +6,13 @@
  * bundle, drives the real UI in a headless browser and writes timestamped
  * screenshots to docs/visual-changelog/.
  *
+ * The capture covers entry, the local photo reader (using the synthetic sample
+ * plan), the expanded flat workspace, resize handles, the 2.5D illustration
+ * view and both export styles.
+ *
  * Usage:
- *   npm run visual:changelog -- v0.1.0
- *   PW_CHANNEL=chrome npm run visual:changelog -- v0.1.0   (optional browser override)
+ *   npm run visual:changelog -- v0.2.0
+ *   PW_CHANNEL=chrome npm run visual:changelog -- v0.2.0   (optional browser override)
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +23,7 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = path.join(ROOT, 'docs', 'visual-changelog');
 const VIEWPORT = { width: 1440, height: 960 };
+const OCR_TIMEOUT_MS = 180_000;
 
 const version = (process.argv[2] ?? 'dev').replace(/[^a-zA-Z0-9._-]/g, '') || 'dev';
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
@@ -49,6 +54,61 @@ async function setField(page, testId, value) {
   await input.blur();
 }
 
+async function captureImport(page) {
+  await page.getByTestId('open-import').click();
+  await page.getByTestId('import-sample').waitFor();
+  console.log('photo import: running the local reader on the synthetic sample…');
+  await page.getByTestId('import-sample').click();
+  try {
+    await page.waitForSelector('[data-testid^="candidate-chip-"]', { timeout: OCR_TIMEOUT_MS });
+  } catch (error) {
+    const trouble = await page.getByTestId('import-trouble').textContent().catch(() => '');
+    throw new Error(`The sample photo did not produce candidate chips in time. ${trouble}`.trim(), {
+      cause: error,
+    });
+  }
+
+  // Tap-to-assign every side plus the stated area, alternating chip-first and target-first.
+  const chips = await page.locator('[data-testid^="candidate-chip-"]').evaluateAll((elements) =>
+    elements.map((element) => ({
+      testId: element.getAttribute('data-testid'),
+      text: element.querySelector('span')?.textContent?.trim() ?? '',
+    })),
+  );
+  const chipFor = async (text) => {
+    const found = chips.find((chip) => chip.text === text);
+    if (!found) throw new Error(`Sample plan reading did not include "${text}"`);
+    return page.getByTestId(found.testId);
+  };
+
+  await page.getByTestId('add-side').click();
+  const readings = [
+    ['80°32\'16"', 'target-bearing-0', 'chip'],
+    ['36.50', 'target-distance-0', 'target'],
+    ['171°28\'09"', 'target-bearing-1', 'chip'],
+    ['40.45', 'target-distance-1', 'target'],
+    ['248°33\'08"', 'target-bearing-2', 'chip'],
+    ['30.08', 'target-distance-2', 'target'],
+    ['316°16\'23"', 'target-bearing-3', 'target'],
+    ['31.83', 'target-distance-3', 'chip'],
+    ['19°58\'59"', 'target-bearing-4', 'target'],
+    ['23.41', 'target-distance-4', 'target'],
+    ['1779.04', 'target-area', 'chip'],
+  ];
+  for (const [text, targetId, order] of readings) {
+    const chip = await chipFor(text);
+    if (order === 'chip') {
+      await chip.click();
+      await page.getByTestId(targetId).click();
+    } else {
+      await page.getByTestId(targetId).click();
+      await chip.click();
+    }
+  }
+  await page.getByTestId('import-plot-name').fill('Synthetic sample plot');
+  await page.waitForTimeout(200);
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   const server = await preview({
@@ -68,8 +128,12 @@ async function main() {
       reducedMotion: 'reduce',
     });
     const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') pageErrors.push(`console: ${message.text()}`);
+    });
 
     const shot = async (index, label, options = {}) => {
       const name = fileName(index, label);
@@ -88,69 +152,104 @@ async function main() {
     await page.getByTestId('open-workspace').waitFor();
     await shot(1, 'entry', { fullPage: true });
 
-    const hasDemos = (await page.locator('[data-testid^="demo-"]').count()) > 0;
-    if (hasDemos) {
-      // 02 — A demo plot typed in, previewed to scale.
-      await page.getByTestId('demo-five-sided-m').click();
-      await page.getByTestId('preview-area').waitFor();
-      await shot(2, 'entry-preview', { fullPage: true });
+    // 02 — A demo plot typed in, previewed to scale.
+    await page.getByTestId('demo-five-sided-m').click();
+    await page.getByTestId('preview-area').waitFor();
+    await shot(2, 'entry-preview', { fullPage: true });
 
-      // 03 — Workspace: compose a small vision.
-      await page.getByTestId('open-workspace').click();
-      await page.getByTestId('palette-building').waitFor();
+    // 03 — Local photo reader with the synthetic sample, read and assigned.
+    await captureImport(page);
+    await shot(3, 'import-photo');
+    await page.getByTestId('import-close').click();
+    await page.getByTestId('preview-area').waitFor();
 
-      const placeRect = async ({ kind, testId, label, width, depth, east, north, rotation }) => {
-        await page.getByTestId(`palette-${kind}`).click();
-        await page.getByTestId('inspector').waitFor();
-        await setField(page, 'inspector-label', label);
-        await setField(page, 'inspector-width', width);
-        await setField(page, 'inspector-depth', depth);
-        await setField(page, 'inspector-x', east);
-        await setField(page, 'inspector-y', north);
-        if (rotation !== undefined) await setField(page, 'inspector-rotation', rotation);
-        await page.getByTestId(testId).waitFor();
-      };
+    // 04 — Workspace: compose a vision using every catalog kind.
+    await page.getByTestId('open-workspace').click();
+    await page.getByTestId('palette-building').waitFor();
 
-      // Positions are chosen so every item sits comfortably inside the five-sided
-      // demo plot with clear gaps between them.
-      await placeRect({ kind: 'building', testId: 'inspector-width', label: 'Home', width: 14, depth: 10, east: 14, north: -16 });
-      await placeRect({ kind: 'road', testId: 'inspector-width', label: 'Drive', width: 24, depth: 3.5, east: 20, north: -32.5, rotation: 0 });
-      await placeRect({ kind: 'crop', testId: 'inspector-width', label: 'Crop plot', width: 9, depth: 9, east: 30, north: -23, rotation: 8 });
+    const placeRect = async ({ kind, label, width, depth, east, north, rotation, height }) => {
+      await page.getByTestId(`palette-${kind}`).click();
+      await page.getByTestId('inspector-width').waitFor();
+      await setField(page, 'inspector-label', label);
+      await setField(page, 'inspector-width', width);
+      await setField(page, 'inspector-depth', depth);
+      await setField(page, 'inspector-x', east);
+      await setField(page, 'inspector-y', north);
+      if (rotation !== undefined) await setField(page, 'inspector-rotation', rotation);
+      if (height !== undefined) await setField(page, 'inspector-height', height);
+    };
 
-      // Two trees: click palette, then edit via the inspector (circle fields).
-      await page.getByTestId('palette-tree').click();
+    const placeCircle = async ({ kind, label, diameter, east, north, height }) => {
+      await page.getByTestId(`palette-${kind}`).click();
       await page.getByTestId('inspector-diameter').waitFor();
-      await setField(page, 'inspector-label', 'Tree');
-      await setField(page, 'inspector-x', 4);
-      await setField(page, 'inspector-y', -22);
-      await page.getByTestId('palette-tree').click();
-      await setField(page, 'inspector-label', 'Tree 2');
-      await setField(page, 'inspector-x', 31);
-      await setField(page, 'inspector-y', -12);
+      await setField(page, 'inspector-label', label);
+      await setField(page, 'inspector-diameter', diameter);
+      await setField(page, 'inspector-x', east);
+      await setField(page, 'inspector-y', north);
+      if (height !== undefined) await setField(page, 'inspector-height', height);
+    };
 
-      // Deselect so the plot reads cleanly.
-      await page.locator('.canvas-stage svg').click({ position: { x: 14, y: 14 } });
-      await page.waitForTimeout(150);
-      await shot(3, 'workspace');
+    const placeFence = async ({ label, length, east, north, rotation }) => {
+      await page.getByTestId('palette-fence').click();
+      await page.getByTestId('inspector-length').waitFor();
+      await setField(page, 'inspector-label', label);
+      await setField(page, 'inspector-length', length);
+      await setField(page, 'inspector-x', east);
+      await setField(page, 'inspector-y', north);
+      if (rotation !== undefined) await setField(page, 'inspector-rotation', rotation);
+    };
 
-      // 04 — Honest fit check: drag Home so it crosses the boundary and clips a tree.
-      await page.locator('.fit-row', { hasText: 'Home' }).click();
-      await setField(page, 'inspector-x', 35);
-      await setField(page, 'inspector-y', -6);
-      await page.waitForTimeout(150);
-      await shot(4, 'boundary-check', { fullPage: true });
+    // Positions are chosen so every item sits comfortably inside the five-sided
+    // demo plot with clear gaps between them.
+    await placeRect({ kind: 'building', label: 'Home', width: 13, depth: 9, east: 23, north: -14, height: 4.2 });
+    await placeRect({ kind: 'road', label: 'Drive', width: 18, depth: 3.5, east: 23, north: -34, rotation: 0 });
+    await placeRect({ kind: 'lawn', label: 'Lawn', width: 15, depth: 12, east: 8, north: -18 });
+    await placeRect({ kind: 'path', label: 'Path', width: 10, depth: 1.2, east: 27, north: -23 });
+    await placeRect({ kind: 'pool', label: 'Pool', width: 8, depth: 4, east: 34, north: -27 });
+    await placeRect({ kind: 'crop', label: 'Crop plot', width: 8, depth: 7, east: 8, north: -29.5 });
+    await placeCircle({ kind: 'tree', label: 'Tree', diameter: 4, east: 34, north: -12, height: 6.5 });
+    await placeCircle({ kind: 'plant', label: 'Plant', diameter: 0.8, east: 20, north: -22, height: 0.9 });
+    await placeFence({ label: 'Garden fence', length: 10, east: 21, north: -27.5, rotation: 0 });
 
-      // Restore, then 05 — export the shareable image sheet.
-      await setField(page, 'inspector-x', 14);
-      await setField(page, 'inspector-y', -16);
-      const downloadPromise = page.waitForEvent('download', { timeout: 15000 });
-      await page.getByTestId('download-image').click();
-      const download = await downloadPromise;
-      const exportName = fileName(5, 'export-sheet');
-      await download.saveAs(path.join(OUT_DIR, exportName));
-      written.push(exportName);
-      console.log(`exported  ${exportName}  (suggested: ${download.suggestedFilename()})`);
-    }
+    // Deselect so the flat overview reads cleanly.
+    await page.locator('.plot-canvas').click({ position: { x: 14, y: 14 } });
+    await page.waitForTimeout(150);
+    await shot(4, 'workspace', { fullPage: true });
+
+    // 05 — Flat precise mode: select Home, turn it slightly and show resize handles.
+    await page.locator('.fit-row', { hasText: 'Home' }).click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await setField(page, 'inspector-rotation', 12);
+    await page.waitForTimeout(150);
+    await shot(5, 'flat-resize', { fullPage: true });
+
+    // Deselect, then 07 — flat export (the action comes before the perspective capture,
+    // but keeps the numbered story in view order).
+    await page.locator('.plot-canvas').click({ position: { x: 14, y: 14 } });
+    await page.waitForTimeout(100);
+    const flatDownloadPromise = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('download-image').click();
+    const flatDownload = await flatDownloadPromise;
+    const flatExportName = fileName(7, 'export-sheet');
+    await flatDownload.saveAs(path.join(OUT_DIR, flatExportName));
+    written.push(flatExportName);
+    console.log(`exported  ${flatExportName}  (suggested: ${flatDownload.suggestedFilename()})`);
+
+    // 06 — Perspective illustration view (not to scale).
+    await page.getByRole('button', { name: 'Perspective' }).click();
+    await page.waitForTimeout(300);
+    await shot(6, 'perspective', { fullPage: true });
+
+    // 08 — Perspective export, with the illustration note baked in.
+    const perspectiveDownloadPromise = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('download-image').click();
+    const perspectiveDownload = await perspectiveDownloadPromise;
+    const perspectiveExportName = fileName(8, 'export-perspective');
+    await perspectiveDownload.saveAs(path.join(OUT_DIR, perspectiveExportName));
+    written.push(perspectiveExportName);
+    console.log(
+      `exported  ${perspectiveExportName}  (suggested: ${perspectiveDownload.suggestedFilename()})`,
+    );
 
     if (pageErrors.length > 0) {
       console.error('Page errors during capture:');

@@ -5,12 +5,19 @@ import { formatArea, type LengthUnit } from '../../domain/units/units';
 import type { FitSummary } from '../../domain/vision/fit';
 import type { ItemKind, VisionItem, VisionItemPatch } from '../../domain/vision/types';
 import { Notice } from '../../ui/Notice';
+import { SegmentedControl } from '../../ui/SegmentedControl';
 import { SavedLayoutsPanel } from '../layouts/SavedLayouts';
 import type { SavedLayout } from '../layouts/layout-storage';
 import { PlotCanvas } from '../plot-view/PlotCanvas';
+import type { PlotViewMode } from '../plot-view/projection/project';
 import { FitPanel } from './FitPanel';
 import { ItemInspector } from './ItemInspector';
 import { ItemPalette } from './ItemPalette';
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'flat' as const, label: 'Flat' },
+  { value: 'perspective' as const, label: 'Perspective' },
+];
 
 export interface WorkspaceScreenProps {
   draft: SurveyDraft;
@@ -19,7 +26,9 @@ export interface WorkspaceScreenProps {
   items: VisionItem[];
   fit: FitSummary;
   selectedId: string | null;
+  viewMode: PlotViewMode;
   layouts: SavedLayout[];
+  onViewModeChange: (mode: PlotViewMode) => void;
   onRenamePlot: (name: string) => void;
   onBack: () => void;
   onSelect: (id: string | null) => void;
@@ -41,7 +50,9 @@ export function WorkspaceScreen({
   items,
   fit,
   selectedId,
+  viewMode,
   layouts,
+  onViewModeChange,
   onRenamePlot,
   onBack,
   onSelect,
@@ -57,6 +68,7 @@ export function WorkspaceScreen({
 }: WorkspaceScreenProps) {
   const [showEdgeLabels, setShowEdgeLabels] = useState(true);
   const selectedItem = selectedId ? items.find((item) => item.id === selectedId) ?? null : null;
+  const isPerspective = viewMode === 'perspective';
 
   return (
     <main className="workspace">
@@ -105,15 +117,33 @@ export function WorkspaceScreen({
 
         <section className="card canvas-card" aria-label="Plot canvas">
           <div className="canvas-toolbar">
-            <p className="canvas-hint">Click a block on the left to add it · drag it to move · click the plot to deselect</p>
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={showEdgeLabels}
-                onChange={(event) => setShowEdgeLabels(event.target.checked)}
-              />
-              <span>Survey labels</span>
-            </label>
+            <p className="canvas-hint">
+              {isPerspective
+                ? 'Perspective is an illustration · drag items along the ground · switch to Flat to resize and read distances'
+                : 'Click a block to add it · drag to move · drag the corner handles to resize · click the plot to deselect'}
+            </p>
+            <div className="canvas-controls">
+              <div data-testid="view-mode-toggle">
+                <SegmentedControl
+                  options={VIEW_MODE_OPTIONS}
+                  value={viewMode}
+                  onChange={onViewModeChange}
+                  ariaLabel="Plot view"
+                />
+              </div>
+              <label
+                className={`toggle ${isPerspective ? 'is-disabled' : ''}`.trim()}
+                title={isPerspective ? 'Survey labels are shown in the flat view' : undefined}
+              >
+                <input
+                  type="checkbox"
+                  checked={showEdgeLabels}
+                  disabled={isPerspective}
+                  onChange={(event) => setShowEdgeLabels(event.target.checked)}
+                />
+                <span>Survey labels</span>
+              </label>
+            </div>
           </div>
           <div className="canvas-stage">
             <PlotCanvas
@@ -123,8 +153,10 @@ export function WorkspaceScreen({
               unit={unit}
               showEdgeLabels={showEdgeLabels}
               selectedId={selectedId}
+              viewMode={viewMode}
               onSelectItem={onSelect}
               onMoveItem={onMoveItem}
+              onUpdateItem={onUpdateItem}
               padding={70}
             />
           </div>

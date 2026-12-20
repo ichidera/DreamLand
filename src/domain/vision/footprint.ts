@@ -1,11 +1,11 @@
 import type { Vec2 } from '../geometry/vec';
-import type { VisionItem } from './types';
+import type { AreaVisionItem, LineItem, VisionItem } from './types';
 
 /** Circle footprints are approximated by a regular polygon for clipping and area maths. */
 export const CIRCLE_SEGMENTS = 64;
 
-/** Footprint outline in world metres (x = east, y = north), counter-clockwise. */
-export function footprintPolygon(item: VisionItem): Vec2[] {
+/** Footprint outline of an area item in world metres (x = east, y = north), counter-clockwise. */
+export function footprintPolygon(item: AreaVisionItem): Vec2[] {
   if (item.shape === 'circle') {
     const radius = item.diameterM / 2;
     const points: Vec2[] = [];
@@ -30,4 +30,21 @@ export function footprintPolygon(item: VisionItem): Vec2[] {
     x: item.x + p.x * cos - p.y * sin,
     y: item.y + p.x * sin + p.y * cos,
   }));
+}
+
+/** null for line items (fences), which do not have an area footprint. */
+export function areaFootprint(item: VisionItem): Vec2[] | null {
+  return item.shape === 'line' ? null : footprintPolygon(item);
+}
+
+/** Endpoints [start, end] of a fence line in world metres. */
+export function fenceEndpoints(item: LineItem): [Vec2, Vec2] {
+  const half = item.lengthM / 2;
+  const radians = (item.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return [
+    { x: item.x - cos * half, y: item.y - sin * half },
+    { x: item.x + cos * half, y: item.y + sin * half },
+  ];
 }

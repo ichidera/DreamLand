@@ -9,7 +9,10 @@ import {
 } from '../../domain/units/units';
 import {
   ITEM_META,
+  MIN_ITEM_HEIGHT_M,
   MIN_ITEM_SIZE_M,
+  defaultHeightM,
+  itemHeightM,
   type VisionItem,
   type VisionItemPatch,
 } from '../../domain/vision/types';
@@ -74,6 +77,43 @@ function NumberField({
   );
 }
 
+function RotationField({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (rotationDeg: number) => void;
+}) {
+  return (
+    <div className="field">
+      <div className="field-label-row">
+        <span>Rotation</span>
+        <span className="mono">{Math.round(value)}°</span>
+      </div>
+      <div className="rotation-row">
+        <input
+          type="range"
+          min={-180}
+          max={180}
+          step={1}
+          value={Math.max(-180, Math.min(180, value))}
+          onChange={(event) => onChange(Number(event.target.value))}
+          aria-label="Rotation in degrees"
+          data-testid="inspector-rotation-slider"
+        />
+        <NumberField
+          ariaLabel="Rotation in degrees"
+          value={value}
+          suffix="°"
+          onChange={(next) => onChange(next)}
+          compact
+          testId="inspector-rotation"
+        />
+      </div>
+    </div>
+  );
+}
+
 interface ItemInspectorProps {
   item: VisionItem;
   unit: LengthUnit;
@@ -82,10 +122,20 @@ interface ItemInspectorProps {
   onRemove: () => void;
 }
 
+function shapeDescription(item: VisionItem): string {
+  if (item.shape === 'line') return 'fence line · length only';
+  if (item.shape === 'circle') return item.kind === 'tree' ? 'canopy circle' : 'plant circle';
+  return 'rectangle';
+}
+
 export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: ItemInspectorProps) {
   const meta = ITEM_META[item.kind];
   const unitLabel = lengthUnitLabel(unit);
   const minDisplay = fromMetres(MIN_ITEM_SIZE_M, unit);
+  const minHeightDisplay = fromMetres(MIN_ITEM_HEIGHT_M, unit);
+  const hasHeight = defaultHeightM(item.kind, unit) !== null;
+  const heightLabel =
+    item.kind === 'building' ? 'Height' : item.kind === 'tree' ? 'Tree height' : 'Plant height';
 
   return (
     <section className="panel-section inspector" aria-label={`${item.label} settings`} data-testid="inspector">
@@ -96,7 +146,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
         <div>
           <h3>Selected item</h3>
           <p className="panel-sub">
-            {meta.name} · {item.shape === 'rect' ? 'rectangle' : 'canopy circle'}
+            {meta.name} · {shapeDescription(item)}
           </p>
         </div>
       </div>
@@ -112,7 +162,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
         />
       </label>
 
-      {item.shape === 'rect' ? (
+      {item.shape === 'rect' && (
         <>
           <div className="field-row">
             <NumberField
@@ -132,42 +182,64 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
               testId="inspector-depth"
             />
           </div>
-          <div className="field">
-            <div className="field-label-row">
-              <span>Rotation</span>
-              <span className="mono">{Math.round(item.rotationDeg)}°</span>
-            </div>
-            <div className="rotation-row">
-              <input
-                type="range"
-                min={-180}
-                max={180}
-                step={1}
-                value={Math.max(-180, Math.min(180, item.rotationDeg))}
-                onChange={(event) => onUpdate({ rotationDeg: Number(event.target.value) })}
-                aria-label="Rotation in degrees"
-                data-testid="inspector-rotation-slider"
-              />
-              <NumberField
-                ariaLabel="Rotation in degrees"
-                value={item.rotationDeg}
-                suffix="°"
-                onChange={(value) => onUpdate({ rotationDeg: value })}
-                compact
-                testId="inspector-rotation"
-              />
-            </div>
-          </div>
+          {hasHeight && (
+            <NumberField
+              label={heightLabel}
+              value={fromMetres(itemHeightM(item, unit), unit)}
+              suffix={unitLabel}
+              min={minHeightDisplay}
+              onChange={(value) => onUpdate({ heightM: toMetres(value, unit) })}
+              testId="inspector-height"
+            />
+          )}
+          <RotationField value={item.rotationDeg} onChange={(rotationDeg) => onUpdate({ rotationDeg })} />
         </>
-      ) : (
-        <NumberField
-          label="Canopy diameter"
-          value={fromMetres(item.diameterM, unit)}
-          suffix={unitLabel}
-          min={minDisplay}
-          onChange={(value) => onUpdate({ diameterM: toMetres(value, unit) })}
-          testId="inspector-diameter"
-        />
+      )}
+
+      {item.shape === 'circle' && (
+        <>
+          <NumberField
+            label={item.kind === 'tree' ? 'Canopy diameter' : 'Plant diameter'}
+            value={fromMetres(item.diameterM, unit)}
+            suffix={unitLabel}
+            min={minDisplay}
+            onChange={(value) => onUpdate({ diameterM: toMetres(value, unit) })}
+            testId="inspector-diameter"
+          />
+          {hasHeight && (
+            <NumberField
+              label={heightLabel}
+              value={fromMetres(itemHeightM(item, unit), unit)}
+              suffix={unitLabel}
+              min={minHeightDisplay}
+              onChange={(value) => onUpdate({ heightM: toMetres(value, unit) })}
+              testId="inspector-height"
+            />
+          )}
+        </>
+      )}
+
+      {item.shape === 'line' && (
+        <>
+          <NumberField
+            label="Fence length"
+            value={fromMetres(item.lengthM, unit)}
+            suffix={unitLabel}
+            min={minDisplay}
+            onChange={(value) => onUpdate({ lengthM: toMetres(value, unit) })}
+            testId="inspector-length"
+          />
+          <RotationField value={item.rotationDeg} onChange={(rotationDeg) => onUpdate({ rotationDeg })} />
+          <p className="inspector-note">
+            Fences report length and distance to the boundary only — they do not count as land used or overlap.
+          </p>
+        </>
+      )}
+
+      {hasHeight && item.shape !== 'line' && (
+        <p className="inspector-note">
+          Height is only used by the perspective illustration. Fit checks stay flat and to scale.
+        </p>
       )}
 
       <div className="field-row">

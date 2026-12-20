@@ -17,6 +17,9 @@ playwright-report/
 test-results/
 *.zip
 
+# Generated at postinstall from the OCR packages (never shipped from source)
+public/ocr/
+
 # Environment & secrets
 .env
 .env.*

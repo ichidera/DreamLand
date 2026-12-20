@@ -48,4 +48,4 @@ Every screen that shows a plot carries a notice: *"For visualization only. Confi
 
 ## Status
 
-Early stage. Reference plans are being collected and the core features are being defined.
+Version 0.2.0 is a local-first, browser-only visualization aid: enter or locally import a survey plan, place and resize a vision for the land, check how it fits, save alternatives and export a flat or illustrated perspective image. It does not replace a licensed surveyor or produce legal boundaries.

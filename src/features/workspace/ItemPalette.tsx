@@ -1,7 +1,8 @@
 import { formatEditable, fromMetres, type LengthUnit } from '../../domain/units/units';
 import {
+  defaultCircleDiameterM,
+  defaultFenceLengthM,
   defaultRectSize,
-  defaultTreeDiameterM,
   ITEM_KINDS,
   ITEM_META,
   type ItemKind,
@@ -10,8 +11,11 @@ import { KindIcon } from '../../ui/KindIcon';
 
 function sizeLabel(kind: ItemKind, unit: LengthUnit): string {
   const unitLabel = unit === 'ft' ? 'ft' : 'm';
-  if (kind === 'tree') {
-    return `Ø ${formatEditable(fromMetres(defaultTreeDiameterM(unit), unit))} ${unitLabel}`;
+  if (kind === 'fence') {
+    return `${formatEditable(fromMetres(defaultFenceLengthM(unit), unit))} ${unitLabel} long`;
+  }
+  if (kind === 'tree' || kind === 'plant') {
+    return `Ø ${formatEditable(fromMetres(defaultCircleDiameterM(kind, unit), unit))} ${unitLabel}`;
   }
   const { widthM, depthM } = defaultRectSize(kind, unit);
   return `${formatEditable(fromMetres(widthM, unit))} × ${formatEditable(fromMetres(depthM, unit))} ${unitLabel}`;
@@ -21,7 +25,7 @@ export function ItemPalette({ unit, onAdd }: { unit: LengthUnit; onAdd: (kind: I
   return (
     <section className="panel-section">
       <h3>Place on your land</h3>
-      <p className="panel-sub">Click to add, then drag it into position.</p>
+      <p className="panel-sub">Click to add, then drag into position. Fences measure length, not area.</p>
       <div className="palette-grid">
         {ITEM_KINDS.map((kind) => {
           const meta = ITEM_META[kind];

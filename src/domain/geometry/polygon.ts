@@ -146,3 +146,86 @@ export function minDistanceBetweenPolygonBoundaries(a: Vec2[], b: Vec2[]): numbe
   }
   return best;
 }
+
+function cross2(a: Vec2, b: Vec2): number {
+  return a.x * b.y - a.y * b.x;
+}
+
+function dot2(a: Vec2, b: Vec2): number {
+  return a.x * b.x + a.y * b.y;
+}
+
+/** Split parameters along a→b where it meets the polygon boundary (including collinear touches). */
+function segmentSplitParams(a: Vec2, b: Vec2, polygon: Vec2[]): number[] {
+  const r = subtract(b, a);
+  const lengthSq = dot2(r, r);
+  if (lengthSq < 1e-18) return [0, 1];
+  const params = [0, 1];
+  const n = polygon.length;
+  const push = (t: number) => {
+    if (t > 1e-9 && t < 1 - 1e-9) params.push(t);
+  };
+  for (let i = 0; i < n; i += 1) {
+    const c = polygon[i];
+    const d = polygon[(i + 1) % n];
+    const s = subtract(d, c);
+    const qp = subtract(c, a);
+    const denom = cross2(r, s);
+    if (Math.abs(denom) > 1e-12) {
+      const t = cross2(qp, s) / denom;
+      const u = cross2(qp, r) / denom;
+      if (u >= -1e-9 && u <= 1 + 1e-9) push(t);
+    } else if (Math.abs(cross2(qp, r)) <= 1e-9 * Math.sqrt(lengthSq)) {
+      push(dot2(subtract(c, a), r) / lengthSq);
+      push(dot2(subtract(d, a), r) / lengthSq);
+    }
+  }
+  params.sort((x, y) => x - y);
+  const unique: number[] = [];
+  for (const t of params) {
+    if (unique.length === 0 || t - unique[unique.length - 1] > 1e-9) unique.push(t);
+  }
+  return unique;
+}
+
+/** Fraction (0…1) of segment a→b that lies inside or on the polygon. */
+export function segmentInsidePolygonFraction(a: Vec2, b: Vec2, polygon: Vec2[]): number {
+  if (polygon.length < 3) return 0;
+  const r = subtract(b, a);
+  if (dot2(r, r) < 1e-18) return pointInPolygon(a, polygon) ? 1 : 0;
+  const params = segmentSplitParams(a, b, polygon);
+  let inside = 0;
+  for (let i = 0; i < params.length - 1; i += 1) {
+    const t0 = params[i];
+    const t1 = params[i + 1];
+    if (t1 - t0 < 1e-9) continue;
+    const mid = { x: a.x + r.x * ((t0 + t1) / 2), y: a.y + r.y * ((t0 + t1) / 2) };
+    if (pointInPolygon(mid, polygon)) inside += t1 - t0;
+  }
+  return Math.max(0, Math.min(1, inside));
+}
+
+/** Shortest distance between segment a→b and the polygon's boundary (0 when touching). */
+export function minDistanceBetweenSegmentAndPolygonBoundary(
+  a: Vec2,
+  b: Vec2,
+  polygon: Vec2[],
+): number {
+  const n = polygon.length;
+  if (n < 2) return Infinity;
+  let best = Infinity;
+  for (let i = 0; i < n; i += 1) {
+    const c = polygon[i];
+    const d = polygon[(i + 1) % n];
+    if (segmentsIntersect(a, b, c, d)) return 0;
+    const da = distancePointToSegment(a, c, d);
+    if (da < best) best = da;
+    const db = distancePointToSegment(b, c, d);
+    if (db < best) best = db;
+    const dc = distancePointToSegment(c, a, b);
+    if (dc < best) best = dc;
+    const dd = distancePointToSegment(d, a, b);
+    if (dd < best) best = dd;
+  }
+  return best;
+}

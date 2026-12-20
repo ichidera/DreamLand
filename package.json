@@ -1,7 +1,7 @@
 {
   "name": "dreamland",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "See your vision for your land — turn a survey plan into a scaled, interactive plot.",
   "license": "Apache-2.0",
@@ -12,12 +12,15 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "visual:changelog": "node scripts/visual-changelog.mjs"
+    "visual:changelog": "node scripts/visual-changelog.mjs",
+    "postinstall": "node scripts/vendor-ocr-assets.mjs"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "polygon-clipping": "^0.15.7",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

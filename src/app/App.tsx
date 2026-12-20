@@ -14,6 +14,7 @@ import {
   type VisionItemPatch,
 } from '../domain/vision/types';
 import { downloadPlotImage } from '../features/export/export-image';
+import type { PlotViewMode } from '../features/plot-view/projection/project';
 import {
   deleteLayoutRecord,
   listSavedLayouts,
@@ -42,6 +43,8 @@ export default function App() {
   const [items, setItems] = useState<VisionItem[]>(boot.items);
   const [screen, setScreen] = useState<AppStep>('entry');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<PlotViewMode>('flat');
+  const [importFlags, setImportFlags] = useState<string[]>([]);
   const [layouts, setLayouts] = useState<SavedLayout[]>(() => listSavedLayouts());
 
   const evaluation = useMemo(() => evaluateSurveyDraft(draft), [draft]);
@@ -58,12 +61,21 @@ export default function App() {
     setDraft(demo.build());
     setItems([]);
     setSelectedId(null);
+    setImportFlags([]);
   };
 
   const handleReset = () => {
     setDraft(createEmptyDraft());
     setItems([]);
     setSelectedId(null);
+    setImportFlags([]);
+  };
+
+  const handleImportApply = (nextDraft: SurveyDraft, flags: string[]) => {
+    setDraft(nextDraft);
+    setItems([]);
+    setSelectedId(null);
+    setImportFlags(flags);
   };
 
   const handleOpenWorkspace = () => {
@@ -76,6 +88,7 @@ export default function App() {
     setDraft(layout.draft);
     setItems(layout.items);
     setSelectedId(null);
+    setImportFlags([]);
     setScreen('workspace');
   };
 
@@ -140,6 +153,7 @@ export default function App() {
       items,
       fit,
       unit: draft.unit,
+      viewMode,
     }).catch((error: unknown) => {
       console.error(error);
       window.alert('Sorry — the image could not be created in this browser.');
@@ -159,7 +173,9 @@ export default function App() {
           items={items}
           fit={fit}
           selectedId={selectedId}
+          viewMode={viewMode}
           layouts={layouts}
+          onViewModeChange={setViewMode}
           onRenamePlot={(plotName) => setDraft((previous) => ({ ...previous, plotName }))}
           onBack={() => setScreen('entry')}
           onSelect={setSelectedId}
@@ -178,12 +194,15 @@ export default function App() {
           draft={draft}
           evaluation={evaluation}
           layouts={layouts}
+          importFlags={importFlags}
           onChange={setDraft}
           onLoadDemo={handleLoadDemo}
           onReset={handleReset}
           onOpenWorkspace={handleOpenWorkspace}
           onOpenLayout={handleOpenLayout}
           onDeleteLayout={handleDeleteLayout}
+          onImportApply={handleImportApply}
+          onDismissImportFlags={() => setImportFlags([])}
         />
       )}
       <footer className="app-footer">

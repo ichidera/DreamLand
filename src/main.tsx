@@ -4,6 +4,7 @@ import App from './app/App';
 import './styles/tokens.css';
 import './styles/base.css';
 import './features/survey-entry/survey-entry.css';
+import './features/import/import.css';
 import './features/workspace/workspace.css';
 
 const container = document.getElementById('root');

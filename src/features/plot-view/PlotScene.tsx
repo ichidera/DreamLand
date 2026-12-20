@@ -5,7 +5,7 @@ import { cornerLabel } from '../../domain/survey/labels';
 import type { PlotGeometry } from '../../domain/survey/traverse';
 import { formatLength, type LengthUnit } from '../../domain/units/units';
 import type { FitSummary } from '../../domain/vision/fit';
-import { footprintPolygon } from '../../domain/vision/footprint';
+import { fenceEndpoints, footprintPolygon } from '../../domain/vision/footprint';
 import { ITEM_META, type VisionItem } from '../../domain/vision/types';
 import { FONT_MONO, FONT_SANS, PLOT_COLORS } from './plot-style';
 import { worldToScreen, type ViewTransform } from './view';
@@ -27,6 +27,12 @@ export interface PlotSceneProps {
 const EDGE_LABEL_OFFSET_PX = 30;
 const CORNER_BADGE_OFFSET_PX = 15;
 const MIN_LABEL_FOOTPRINT_PX = 26;
+const FENCE_TICK_SPACING_M = 2.5;
+const FENCE_TICK_HALF_PX = 3.2;
+const FENCE_MAX_TICKS = 34;
+const FENCE_HIT_STROKE_PX = 14;
+const FENCE_WARNING_STROKE_PX = 5;
+const FENCE_LABEL_OFFSET_PX = 10;
 
 function closedPath(points: Vec2[]): string {
   if (points.length === 0) return '';
@@ -74,9 +80,11 @@ export function PlotScene({
   const orientation = signedPolygonArea(geometry.vertices) >= 0 ? 1 : -1;
 
   const selectedItem = selectedId ? items.find((item) => item.id === selectedId) ?? null : null;
-  const orderedItems = selectedItem
-    ? [...items.filter((item) => item.id !== selectedItem.id), selectedItem]
-    : items;
+  // Selected area items draw last; a fence selection ring is drawn as an overlay below.
+  const orderedItems =
+    selectedItem && selectedItem.shape !== 'line'
+      ? [...items.filter((item) => item.id !== selectedItem.id), selectedItem]
+      : items;
 
   return (
     <g>
@@ -96,26 +104,117 @@ export function PlotScene({
       {/* Vision items */}
       {orderedItems.map((item) => {
         const meta = ITEM_META[item.kind];
-        const footprint = footprintPolygon(item).map((point) => worldToScreen(transform, point));
-        const footprintPath = closedPath(footprint);
         const itemFit = fit.items[item.id];
         const placement = itemFit?.placement ?? 'inside';
         const isSelected = item.id === selectedId;
+        const canDrag = interactive && Boolean(onItemPointerDown);
+        const pointerProps = {
+          'data-item': item.id,
+          onPointerDown: canDrag ? (event: ReactPointerEvent<SVGGElement>) => onItemPointerDown?.(event, item) : undefined,
+          style: canDrag ? { cursor: 'grab' } : undefined,
+        };
+
+        if (item.shape === 'line') {
+          const [worldStart, worldEnd] = fenceEndpoints(item);
+          const a = worldToScreen(transform, worldStart);
+          const b = worldToScreen(transform, worldEnd);
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const lengthPx = Math.hypot(dx, dy) || 1;
+          const nx = -dy / lengthPx;
+          const ny = dx / lengthPx;
+          const tickCount = Math.max(
+            2,
+            Math.min(FENCE_MAX_TICKS, Math.round(item.lengthM / FENCE_TICK_SPACING_M) + 1),
+          );
+          const ticks = Array.from({ length: tickCount }, (_, index) => {
+            const t = tickCount === 1 ? 0.5 : index / (tickCount - 1);
+            const cx = a.x + dx * t;
+            const cy = a.y + dy * t;
+            return (
+              <line
+                key={`tick-${index}`}
+                x1={cx - nx * FENCE_TICK_HALF_PX}
+                y1={cy - ny * FENCE_TICK_HALF_PX}
+                x2={cx + nx * FENCE_TICK_HALF_PX}
+                y2={cy + ny * FENCE_TICK_HALF_PX}
+                stroke={meta.color}
+                strokeWidth={1.4}
+                strokeLinecap="round"
+              />
+            );
+          });
+          const labelX = (a.x + b.x) / 2;
+          const labelY = (a.y + b.y) / 2 - FENCE_LABEL_OFFSET_PX;
+          const labelVisible = isSelected || lengthPx >= MIN_LABEL_FOOTPRINT_PX;
+          return (
+            <g key={item.id} {...pointerProps}>
+              <title>{`${item.label} · ${meta.name}`}</title>
+              {placement !== 'inside' && (
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={PLOT_COLORS.danger}
+                  strokeWidth={FENCE_WARNING_STROKE_PX}
+                  strokeDasharray="5 4"
+                  strokeLinecap="round"
+                />
+              )}
+              <g>
+                {ticks}
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={meta.color}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                />
+              </g>
+              {labelVisible && (
+                <text
+                  x={labelX}
+                  y={labelY}
+                  dy="0.35em"
+                  textAnchor="middle"
+                  fontFamily={FONT_SANS}
+                  fontSize={11.5}
+                  fontWeight={600}
+                  fill={PLOT_COLORS.ink}
+                  stroke="#ffffff"
+                  strokeWidth={3.5}
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                  pointerEvents="none"
+                >
+                  {item.label}
+                </text>
+              )}
+              <line
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                stroke="transparent"
+                strokeWidth={FENCE_HIT_STROKE_PX}
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        }
+
+        const footprint = footprintPolygon(item).map((point) => worldToScreen(transform, point));
+        const footprintPath = closedPath(footprint);
         const labelPos = worldToScreen(transform, { x: item.x, y: item.y });
         const bounds = screenBounds(footprint);
         const labelVisible =
           Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) >= MIN_LABEL_FOOTPRINT_PX || isSelected;
-        const canDrag = interactive && Boolean(onItemPointerDown);
 
         return (
-          <g
-            key={item.id}
-            data-item={item.id}
-            onPointerDown={
-              canDrag ? (event) => onItemPointerDown?.(event, item) : undefined
-            }
-            style={canDrag ? { cursor: 'grab' } : undefined}
-          >
+          <g key={item.id} {...pointerProps}>
             <title>{`${item.label} · ${meta.name}`}</title>
             {placement !== 'inside' && (
               <path
@@ -160,7 +259,36 @@ export function PlotScene({
       })}
 
       {/* Selection ring */}
-      {selectedItem && (
+      {selectedItem && selectedItem.shape === 'line' && (() => {
+        const [worldStart, worldEnd] = fenceEndpoints(selectedItem);
+        const a = worldToScreen(transform, worldStart);
+        const b = worldToScreen(transform, worldEnd);
+        return (
+          <g pointerEvents="none">
+            <line
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke="#173a2c"
+              strokeWidth={5}
+              strokeOpacity={0.25}
+              strokeLinecap="round"
+            />
+            <line
+              x1={a.x}
+              y1={a.y}
+              x2={b.x}
+              y2={b.y}
+              stroke="#173a2c"
+              strokeWidth={2.2}
+              strokeDasharray="7 4"
+              strokeLinecap="round"
+            />
+          </g>
+        );
+      })()}
+      {selectedItem && selectedItem.shape !== 'line' && (
         <path
           d={closedPath(footprintPolygon(selectedItem).map((point) => worldToScreen(transform, point)))}
           fill="none"

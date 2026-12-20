@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   changeDraftUnit,
   isPristineDraft,
@@ -7,6 +8,7 @@ import {
 } from '../../domain/survey/draft';
 import { DEMO_SURVEYS, type DemoSurvey } from '../../domain/survey/demo-surveys';
 import { areaUnitLabel, type LengthUnit } from '../../domain/units/units';
+import { ImportSheet } from '../import/ImportSheet';
 import { SavedLayoutsSection } from '../layouts/SavedLayouts';
 import type { SavedLayout } from '../layouts/layout-storage';
 import { SegmentedControl } from '../../ui/SegmentedControl';
@@ -27,6 +29,7 @@ const MODE_OPTIONS: ReadonlyArray<{ value: EntryMode; label: string }> = [
 const HERO_POINTS = [
   'Whole-circle & quadrant bearings',
   'Metres or feet',
+  'Photo import on this device',
   'Nothing leaves this device',
 ];
 
@@ -34,25 +37,32 @@ interface SurveyEntryScreenProps {
   draft: SurveyDraft;
   evaluation: DraftEvaluation;
   layouts: SavedLayout[];
+  importFlags: string[];
   onChange: (draft: SurveyDraft) => void;
   onLoadDemo: (demo: DemoSurvey) => void;
   onReset: () => void;
   onOpenWorkspace: () => void;
   onOpenLayout: (layout: SavedLayout) => void;
   onDeleteLayout: (id: string) => void;
+  onImportApply: (draft: SurveyDraft, flags: string[]) => void;
+  onDismissImportFlags: () => void;
 }
 
 export function SurveyEntryScreen({
   draft,
   evaluation,
   layouts,
+  importFlags,
   onChange,
   onLoadDemo,
   onReset,
   onOpenWorkspace,
   onOpenLayout,
   onDeleteLayout,
+  onImportApply,
+  onDismissImportFlags,
 }: SurveyEntryScreenProps) {
+  const [importOpen, setImportOpen] = useState(false);
   const hasGeometry = evaluation.geometry !== null;
   const pristine = isPristineDraft(draft);
   const statedError = draft.statedArea.trim() !== '' ? evaluation.issues.find((issue) => issue.field === 'statedArea') : undefined;
@@ -63,8 +73,8 @@ export function SurveyEntryScreen({
         <p className="eyebrow">Step 1 · Bring in the plot</p>
         <h1>Start with your survey plan.</h1>
         <p className="hero-sub">
-          Type the bearings and distances printed on your plan — or its corner coordinates. DreamLand draws the land
-          to scale and checks the survey maths as you go.
+          Type the bearings and distances printed on your plan, import a photo and check each number, or enter corner
+          coordinates. DreamLand draws the land to scale and checks the survey maths as you go.
         </p>
         <ul className="hero-points">
           {HERO_POINTS.map((point) => (
@@ -72,6 +82,53 @@ export function SurveyEntryScreen({
           ))}
         </ul>
       </section>
+
+      <section className="photo-import-card" aria-label="Import from a photo">
+        <div className="photo-import-text">
+          <span className="photo-import-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none" focusable="false">
+              <rect x="4" y="4" width="24" height="24" rx="3.5" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M10 21l5-6 3.5 3.5L21 16l3 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              <circle cx="12.5" cy="11" r="2" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M22 2.5v5M19.5 5h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </span>
+          <div>
+            <h2>Have a photo of your survey plan?</h2>
+            <p>
+              The reader highlights numbers and bearings on your photo. You tap each one into its field, then check it
+              like any typed survey. The photo is processed in this browser and never uploaded.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="photo-import-button"
+          onClick={() => setImportOpen(true)}
+          data-testid="open-import"
+        >
+          Import from a photo <span aria-hidden="true">→</span>
+        </button>
+      </section>
+
+      {importFlags.length > 0 && (
+        <section className="import-flags" role="status" aria-live="polite" data-testid="import-flags">
+          <div className="import-flags-head">
+            <div>
+              <p className="eyebrow">From your photo</p>
+              <h2>Please check these before you trust the import</h2>
+            </div>
+            <button type="button" className="btn ghost small" onClick={onDismissImportFlags} data-testid="dismiss-import-flags">
+              Got it
+            </button>
+          </div>
+          <ul>
+            {importFlags.map((flag, index) => (
+              <li key={`${index}-${flag}`}>{flag}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="entry-grid">
         <section className="card entry-card" aria-label="Plot data">
@@ -181,6 +238,16 @@ export function SurveyEntryScreen({
 
       {layouts.length > 0 && (
         <SavedLayoutsSection layouts={layouts} onOpen={onOpenLayout} onDelete={onDeleteLayout} />
+      )}
+
+      {importOpen && (
+        <ImportSheet
+          onClose={() => setImportOpen(false)}
+          onApply={(nextDraft, flags) => {
+            setImportOpen(false);
+            onImportApply(nextDraft, flags);
+          }}
+        />
       )}
     </main>
   );
