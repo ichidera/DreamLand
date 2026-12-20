@@ -49,3 +49,42 @@ Use `-AdditionalIncludePaths` to maintain an explicit list of exceptions when ne
 
 - Windows PowerShell 5.1 or PowerShell 7+
 - Git installed and available on `PATH`
+
+### Windows: PowerShell
+
+Requirements: Windows PowerShell 5.1 or PowerShell 7+, Git on `PATH`.
+
+### macOS and Linux: Bash
+
+The `.sh` script uses Bash, Git, `find`, `grep`, `sort`, and `zip`, and has no Python dependency:
+
+```bash
+chmod +x scripts/archive-repository.sh
+./scripts/archive-repository.sh
+./scripts/archive-repository.sh --output dist/dreamland.zip
+./scripts/archive-repository.sh --include private/example.dat --include assets/local-demo
+```
+
+Requirements: Bash, Git, and the `zip` command. GitHub Codespaces and common Linux distributions include these tools; macOS includes Bash and may require `brew install zip` only on minimal installations.
+
+### Cross-platform: Python
+
+The Python implementation uses only the standard library plus Git:
+
+```bash
+python3 scripts/archive-repository.py
+python3 scripts/archive-repository.py --output dist/dreamland.zip
+python3 scripts/archive-repository.py --include private/example.dat --include assets/local-demo
+```
+
+On Windows, `py scripts/archive-repository.py` may be available instead of `python3`. Requirements: Python 3.9+ and Git on `PATH`.
+
+### Common archive behavior
+
+All archive scripts:
+
+- resolve repository paths relative to the repository root, regardless of the current terminal directory;
+- apply the repository's current `.gitignore` rules dynamically;
+- exclude `.git/` metadata and the generated archive itself;
+- accept optional relative file or directory exceptions through `-AdditionalIncludePaths`, `--include`, or `-i`;
+- reject absolute or repository-escaping include paths.

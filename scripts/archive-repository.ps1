@@ -44,6 +44,7 @@ foreach ($file in $allFiles) {
 }
 
 # Explicit additions may intentionally bypass .gitignore rules.
+$explicitRelativePaths = @{}
 foreach ($includePath in $AdditionalIncludePaths) {
     if ([IO.Path]::IsPathRooted($includePath)) {
         throw "Additional include paths must be relative to the repository root: $includePath"
@@ -72,6 +73,7 @@ foreach ($includePath in $AdditionalIncludePaths) {
         $relativePath = $fullPath.Substring($rootPrefix.Length).Replace('\', '/')
         if ($relativePath -ne '.git' -and -not $relativePath.StartsWith('.git/', [StringComparison]::OrdinalIgnoreCase)) {
             $filesByRelativePath[$relativePath] = $item
+            $explicitRelativePaths[$relativePath] = $true
         }
     }
 }
@@ -122,8 +124,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $compression = [IO.Compression.CompressionLevel]::Optimal
 $zip = [IO.Compression.ZipFile]::Open($archivePath, [IO.Compression.ZipArchiveMode]::Create)
 try {
+    $includedCount = 0
     foreach ($relativePath in $relativePaths) {
-        if ($ignoredPaths.ContainsKey($relativePath)) {
+        if ($ignoredPaths.ContainsKey($relativePath) -and -not $explicitRelativePaths.ContainsKey($relativePath)) {
             continue
         }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
@@ -132,6 +135,7 @@ try {
             $relativePath,
             $compression
         ) | Out-Null
+        $includedCount++
     }
 }
 finally {
@@ -139,4 +143,4 @@ finally {
 }
 
 Write-Host "Created archive: $archivePath"
-Write-Host ("Included {0} file(s)." -f ($relativePaths.Count - $ignoredPaths.Count))
+Write-Host ("Included {0} file(s)." -f $includedCount)
