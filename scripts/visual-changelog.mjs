@@ -6,14 +6,14 @@
  * bundle, drives the real UI in a headless browser and writes timestamped
  * screenshots to docs/visual-changelog/.
  *
- * The capture covers entry, the local photo reader (using the synthetic sample
- * plan), the flat workspace, resize handles, workspace zoom/pan, side-by-side
- * saved-layout comparison, local sharing, the 2.5D illustration view and both
- * export styles.
+ * The capture covers entry, owner-selected crop reading on the synthetic sample
+ * plan beside the assignment table, the flat workspace, resize handles,
+ * workspace zoom/pan, side-by-side saved-layout comparison, local sharing, the
+ * 2.5D illustration view and both export styles.
  *
  * Usage:
- *   npm run visual:changelog -- v0.3.0
- *   PW_CHANNEL=chrome npm run visual:changelog -- v0.3.0   (optional browser override)
+ *   npm run visual:changelog -- v0.4.0
+ *   PW_CHANNEL=chrome npm run visual:changelog -- v0.4.0   (optional browser override)
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -67,59 +67,85 @@ async function saveLayout(page, name) {
   await page.getByText(`Saved “${name}” on this device.`).waitFor();
 }
 
+// Owner-drawn boxes around three values in the synthetic sample plan, in image
+// fractions. Each box contains only one label so the crop reader reads it alone.
+const SAMPLE_CROPS = [
+  { label: 'bearing', text: "80°32'16\"", targetId: 'target-bearing-0', box: [0.143, 0.412, 0.27, 0.462] },
+  { label: 'distance', text: '36.50', targetId: 'target-distance-0', box: [0.283, 0.412, 0.39, 0.462] },
+  { label: 'area', text: '1779.04', targetId: 'target-area', box: [0.048, 0.25, 0.225, 0.3] },
+];
+
+async function drawImportCrop(page, [x0, y0, x1, y1]) {
+  const photo = await page.getByTestId('import-photo').boundingBox();
+  if (!photo) throw new Error('The sample plan image was not laid out for crop drawing.');
+  const startX = photo.x + photo.width * x0;
+  const startY = photo.y + photo.height * y0;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(photo.x + photo.width * x1, photo.y + photo.height * y1, { steps: 8 });
+  await page.mouse.up();
+}
+
 async function captureImport(page) {
   await page.getByTestId('open-import').click();
   await page.getByTestId('import-sample').waitFor();
-  console.log('photo import: running the local reader on the synthetic sample…');
+  console.log('photo import: loading the synthetic sample and drawing three crop boxes…');
   await page.getByTestId('import-sample').click();
-  try {
-    await page.waitForSelector('[data-testid^="candidate-chip-"]', { timeout: OCR_TIMEOUT_MS });
-  } catch (error) {
-    const trouble = await page.getByTestId('import-trouble').textContent().catch(() => '');
-    throw new Error(`The sample photo did not produce candidate chips in time. ${trouble}`.trim(), {
-      cause: error,
-    });
+  await page.getByTestId('import-photo').waitFor();
+  await page.waitForFunction(() => {
+    const image = document.querySelector('[data-testid="import-photo"]');
+    return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
+  });
+
+  for (let index = 0; index < SAMPLE_CROPS.length; index += 1) {
+    const crop = SAMPLE_CROPS[index];
+    await drawImportCrop(page, crop.box);
+    try {
+      await page.waitForFunction(
+        (expected) => document.querySelectorAll('[data-testid^="candidate-chip-"]').length >= expected,
+        index + 1,
+        { timeout: OCR_TIMEOUT_MS },
+      );
+      await page.locator('.import-scan').waitFor({ state: 'detached', timeout: OCR_TIMEOUT_MS });
+    } catch (error) {
+      const errorText = await page
+        .locator('[data-testid="import-read-error"], [data-testid="import-info"], [data-testid="import-footer-hint"]')
+        .allTextContents()
+        .catch(() => []);
+      throw new Error(
+        `The sample ${crop.label} crop did not produce a reading. ${errorText.join(' ')}`.trim(),
+        { cause: error },
+      );
+    }
   }
 
-  // Tap-to-assign every side plus the stated area, alternating chip-first and target-first.
   const chips = await page.locator('[data-testid^="candidate-chip-"]').evaluateAll((elements) =>
     elements.map((element) => ({
       testId: element.getAttribute('data-testid'),
       text: element.querySelector('span')?.textContent?.trim() ?? '',
     })),
   );
-  const chipFor = async (text) => {
-    const found = chips.find((chip) => chip.text === text);
-    if (!found) throw new Error(`Sample plan reading did not include "${text}"`);
-    return page.getByTestId(found.testId);
-  };
-
-  await page.getByTestId('add-side').click();
-  const readings = [
-    ['80°32\'16"', 'target-bearing-0', 'chip'],
-    ['36.50', 'target-distance-0', 'target'],
-    ['171°28\'09"', 'target-bearing-1', 'chip'],
-    ['40.45', 'target-distance-1', 'target'],
-    ['248°33\'08"', 'target-bearing-2', 'chip'],
-    ['30.08', 'target-distance-2', 'target'],
-    ['316°16\'23"', 'target-bearing-3', 'target'],
-    ['31.83', 'target-distance-3', 'chip'],
-    ['19°58\'59"', 'target-bearing-4', 'target'],
-    ['23.41', 'target-distance-4', 'target'],
-    ['1779.04', 'target-area', 'chip'],
-  ];
-  for (const [text, targetId, order] of readings) {
-    const chip = await chipFor(text);
-    if (order === 'chip') {
-      await chip.click();
-      await page.getByTestId(targetId).click();
-    } else {
-      await page.getByTestId(targetId).click();
-      await chip.click();
+  for (const crop of SAMPLE_CROPS) {
+    const found = chips.find((chip) => chip.text === crop.text);
+    if (!found) {
+      const seen = chips.map((chip) => chip.text).join(', ');
+      throw new Error(`Sample ${crop.label} crop did not read "${crop.text}"; got: ${seen}`);
     }
+    const chip = page.getByTestId(found.testId);
+    await chip.click();
+    await page.getByTestId(crop.targetId).click();
   }
   await page.getByTestId('import-plot-name').fill('Synthetic sample plot');
-  await page.waitForTimeout(200);
+
+  // Sit the zoom over the table so all three drawn crop boxes stay in view.
+  const photoBox = await page.getByTestId('import-photo').boundingBox();
+  if (!photoBox) throw new Error('The sample plan image was not laid out for the zoom capture.');
+  await page.mouse.move(photoBox.x + photoBox.width * 0.16, photoBox.y + photoBox.height * 0.44);
+  await page.mouse.wheel(0, -220);
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="import-zoom-level"]')?.textContent?.trim() !== '100%',
+  );
+  await page.waitForTimeout(300);
 }
 
 async function main() {
@@ -145,7 +171,12 @@ async function main() {
     const pageErrors = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     page.on('console', (message) => {
-      if (message.type() === 'error') pageErrors.push(`console: ${message.text()}`);
+      if (message.type() !== 'error') return;
+      const text = message.text();
+      // Tesseract's WASM core reports non-fatal model diagnostics through
+      // console.error even when the local read succeeds.
+      if (/^Detected \d+ diacritics$/.test(text.trim())) return;
+      pageErrors.push(`console: ${text}`);
     });
 
     const shot = async (index, label, options = {}) => {
@@ -170,7 +201,7 @@ async function main() {
     await page.getByTestId('preview-area').waitFor();
     await shot(2, 'entry-preview', { fullPage: true });
 
-    // 03 — Local photo reader with the synthetic sample, read and assigned.
+    // 03 — Local photo import: owner-drawn crop reading on the synthetic sample, assigned beside the plan.
     await captureImport(page);
     await shot(3, 'import-photo');
     await page.getByTestId('import-close').click();

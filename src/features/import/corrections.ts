@@ -31,7 +31,7 @@ const CROP_MAX_WIDTH = 320;
 const CROP_PADDING_RATIO = 0.35;
 const CROP_MIN_PADDING_PX = 8;
 const CROP_JPEG_QUALITY = 0.62;
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
 
 function storage(): Storage | null {
   try {

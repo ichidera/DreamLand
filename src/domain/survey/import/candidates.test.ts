@@ -56,6 +56,16 @@ describe('candidatesFromLine', () => {
     ]);
   });
 
+  it('reads common acre, square-foot and square-metre area labels', () => {
+    const candidates = candidatesFromLine(line('2.5 AC 108900 SF 10117.5 SQ. METRES 12345 SQR MTRS'), 0);
+    expect(candidates.map((c) => [c.kind, c.text, c.unitHint])).toEqual([
+      ['area', '2.5', 'ft'],
+      ['area', '108900', 'ft'],
+      ['area', '10117.5', 'm'],
+      ['area', '12345', 'm'],
+    ]);
+  });
+
   it('does not invent candidates from bare integers or garbage', () => {
     expect(candidatesFromLine(line('PLAN NO 24  TREE 1  SHEET 2'), 0)).toEqual([]);
   });

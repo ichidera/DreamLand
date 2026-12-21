@@ -5,11 +5,11 @@
 > **For visualization only. Confirm boundaries with a licensed surveyor.**
 > DreamLand is not a surveying, legal or engineering product.
 
-![DreamLand workspace: the synthetic five-sided demo plot with a home, drive, lawn, path, pool, crop plot, tree, plant and garden fence, all inside the boundary](docs/visual-changelog/v0.3.0_20261221T095353Z_04-workspace.png)
+![DreamLand workspace: the synthetic five-sided demo plot with a home, drive, lawn, path, pool, crop plot, tree, plant and garden fence, all inside the boundary](docs/visual-changelog/v0.4.0_20261221T160004Z_04-workspace.png)
 
-_v0.3.0 milestone capture (2026-12-21 09:53 UTC). See the [visual changelog](docs/visual-changelog/README.md) for every timestamped capture, including local photo import, resize handles, workspace zoom/pan, side-by-side comparison, local sharing, the 2.5D illustration view and both export styles._
+_v0.4.0 milestone capture (2026-12-21 16:00 UTC). See the [visual changelog](docs/visual-changelog/README.md) for every timestamped capture, including owner-selected crop photo import, resize handles, workspace zoom/pan, side-by-side comparison, local sharing, the 2.5D illustration view and both export styles._
 
-## Status — v0.3.0
+## Status — v0.4.0
 
 DreamLand runs entirely in the browser with no account, no backend and no analytics.
 
@@ -18,7 +18,7 @@ DreamLand runs entirely in the browser with no account, no backend and no analyt
 - **Enter a plot** by bearings and distances (whole-circle `80°32'16"` or quadrant `N12°30'E` bearings, DMS or decimal) or by corner coordinates (eastings and northings), in metres or feet.
 - **Live preview** drawn to scale: computed area, perimeter, closure gap and closure ratio, and a check against the area printed on your plan.
 - **Synthetic demo plots** to explore: a 50 × 30 m rectangle, an irregular five-sided plot, a US corner lot in feet, and a four-corner coordinates plot.
-- **Import from a photo, locally.** Choose or drop a survey plan image (JPEG, PNG, WebP or BMP), or try the synthetic sample plan. On-device OCR highlights distances, bearings and stated areas as tappable chips on the photo; you tap a reading and its field (or a field and its reading) to assign it. Edit any value before assigning, add or remove sides, set the plot name and units, then apply. Nothing is placed automatically, and every value stays editable afterwards. The photo is never uploaded, and the OCR engine assets are served by this app itself — no CDN or runtime download. **Measured accuracy is still low:** on eight distinct real plans the v0.2.0 reader scored 7/47 distances, 0/47 full bearings and 2/13 stated areas; read the privacy-safe [OCR evaluation](docs/OCR-EVALUATION.md) for method, timings and limits. Treat the reader as a helper for owner-confirmed entry, not automatic extraction.
+- **Import from a photo (experimental), locally.** Choose or drop a survey plan image (JPEG, PNG, WebP or BMP), or try the synthetic sample plan. **Photo import is experimental and not a dependable time-saver yet.** Zoom and pan the plan in a stage beside the assignment table, then draw a small box around one number or bearing — or tap it. Only that crop is sent to the local on-device reader; it tries rotation passes and upscaling, returns at most one editable candidate, and you tap the reading and its field (or the field and the reading) to assign it. The plan stays beside the table so you can verify each reading visually. Nothing is placed automatically, every value stays editable afterwards, and the whole-page read remains only as an explicit experimental fallback. The photo is never uploaded, and the OCR engine assets are served by this app itself — no CDN or runtime download. On the same eight real plans the earlier whole-page reader scored 7/47 distances, 0/47 full bearings and 2/13 stated areas; the owner-selected crop reader scored **15/47 distances (31.9%), 5/47 complete bearings (10.6%) and 11/13 stated areas (84.6%)**. Those results are still not dependable — read the privacy-safe [OCR evaluation](docs/OCR-EVALUATION.md) for method, ablations, timings and limits.
 - **Optional corrections log, off by default.** If you opt in, owner corrections are kept only in this browser: the field, text before and after, units, confidence, app version and a small crop of the reading. Review, export as JSON or delete at any time.
 - **Expanded vision palette:** House, Driveway, Path, Pool, Lawn, Crop plot, Tree, Plant and Fence. Add from the palette; drag to move; change label, size, position, rotation and optional height (House, Tree, Plant) in the inspector; duplicate or remove. Flat view has resize handles — rectangle corners (keeping the opposite corner anchored and respecting rotation), a radius handle for circles, and endpoint handles for fences.
 - **Two views, honestly labelled:** *Flat* is the precise, top-down, to-scale view with survey labels, scale bar and north arrow. *Perspective* is a 2.5D illustration — extruded building walls, tree and plant sprites, fence posts and rails, soft shadows and depth sorting — that is explicitly **not to scale**; survey labels and handles are hidden there, and dragging moves items along the ground only.
@@ -29,9 +29,9 @@ DreamLand runs entirely in the browser with no account, no backend and no analyt
 - **Local sharing:** **Share** opens a dialog that renders the PNG sheet on your device, shows a preview, offers your device's share sheet when it supports PNG files, always offers a PNG download as fallback, and provides a copyable privacy-safe plain-text summary (areas, coverage, land use, item/fit counts, view label and the boundary notice). Nothing is uploaded and no network request is made.
 - **PNG export** of a shareable 2400 × 1650 sheet (from a 1600 × 1100 design) reflecting the current view: flat exports keep the scale bar, north arrow and survey labels; perspective exports carry the illustration note and omit scale/north arrow. Both include the plot, legend (including fence lengths), date and mandatory notice.
 
-**Not in v0.3.0 yet** (see [Roadmap](#roadmap))
+**Not in v0.4.0 yet** (see [Roadmap](#roadmap))
 
-- Photo import reads printed measurements only and, as the [OCR evaluation](docs/OCR-EVALUATION.md) shows, misses most readings on real plans. It does not detect corner-point tables, trees/markers, handwriting or tilted photos reliably — the owner always confirms them.
+- Photo import reads printed measurements only and, as the [OCR evaluation](docs/OCR-EVALUATION.md) shows, still misses most distances and complete bearings on real plans. It does not detect corner-point tables, trees/markers, handwriting or tilted photos reliably — the owner always confirms them.
 - Curved boundaries, setbacks, easements and contours; true 3D terrain, sun/shade or multi-storey buildings.
 - Installable/offline PWA packaging and print-friendly PDF export.
 
@@ -46,7 +46,7 @@ npm run dev
 
 `npm install` also runs `scripts/vendor-ocr-assets.mjs`, which copies the OCR worker, LSTM WebAssembly builds and English model from the installed npm packages into the gitignored `public/ocr/` folder. Nothing is fetched at runtime. If that folder is missing, run `npm run postinstall` (or `node scripts/vendor-ocr-assets.mjs`); if a read starts without it, the photo reader stops with that instruction and never falls back to a remote engine. The clean-install/import path was verified from a fresh clone as part of the [OCR evaluation](docs/OCR-EVALUATION.md).
 
-Open the URL Vite prints (usually <http://localhost:5173>). Pick a demo plot or type your own dimensions, press **Open in workspace**, and start placing things. To try photo import, press **Import from a photo** and choose the synthetic sample plan.
+Open the URL Vite prints (usually <http://localhost:5173>). Pick a demo plot or type your own dimensions, press **Open in workspace**, and start placing things. To try the experimental photo import, press **Open photo import** and choose the synthetic sample plan, then draw a box around one value.
 
 ```bash
 npm run build       # type-check and build the production bundle into dist/
@@ -55,7 +55,7 @@ npm test            # run the domain test suite once
 npm run typecheck   # strict TypeScript check
 ```
 
-The first local OCR read takes tens of seconds while the engine starts and processes the image; the work stays on your device.
+The first local OCR read starts the local engine in the browser; reading a selected crop is much faster than the explicit whole-page fallback, and the worker is reused across boxes in one import. Nothing leaves your device.
 
 ### Scripts
 
@@ -67,7 +67,7 @@ The first local OCR read takes tens of seconds while the engine starts and proce
 | `npm run typecheck` | Strict TypeScript check, no emit. |
 | `npm test` / `npm run test:watch` | Run Vitest once / in watch mode. |
 | `npm run postinstall` | Copy OCR engine files from installed packages into gitignored `public/ocr/`. |
-| `npm run visual:changelog -- vX.Y.Z` | After `npm run build`, drive the real UI with Playwright (including a local sample OCR read, zoom/pan, comparison, sharing and exports) and write timestamped screenshots into `docs/visual-changelog/`. |
+| `npm run visual:changelog -- vX.Y.Z` | After `npm run build`, drive the real UI with Playwright (including local sample crop reads, zoom/pan, comparison, sharing and exports) and write timestamped screenshots into `docs/visual-changelog/`. |
 | `scripts/archive-repository.ps1` / `.sh` / `.py` | Make a git-aware ZIP of the repository (see [`scripts/README.md`](scripts/README.md)). |
 
 The visual changelog capture uses an installed Edge or Chrome through Playwright. Override the browser with `PW_CHANNEL=chrome` (or `msedge`).
@@ -87,7 +87,7 @@ The visual changelog capture uses an installed Edge or Chrome through Playwright
 ## Privacy
 
 - There is no backend, no analytics and no external CDN or runtime fetch. Your draft, layouts and any opt-in corrections stay in this browser's `localStorage` (`dreamland.working.v1`, `dreamland.layouts.v1`, and only if enabled `dreamland.reader-corrections.v1` with consent key `dreamland.reader-corrections-consent.v1`).
-- The photo reader runs in a Web Worker created from locally served files (`public/ocr/`, generated at install from the installed npm packages). The photo is read in the browser, is never uploaded, and the worker is torn down after a read. The reader module and engine only load after an owner starts a read.
+- The photo reader runs in a Web Worker created from locally served files (`public/ocr/`, generated at install from the installed npm packages). The photo is read only in the browser and is never uploaded. Only the owner-selected crop goes to the worker, which is reused across boxes and torn down when the import closes. The reader module and engine only load after an owner starts a read.
 - Sharing is one-way and owner-initiated: the PNG and summary are created locally. Nothing is sent until the owner uses the browser/OS share sheet, downloads the file or pastes the summary. There is no backend upload path.
 - The corrections log is **off by default**. When enabled it stores corrected readings and a small JPEG crop locally, caps the list at 120 entries, and offers JSON export and deletion. It never sends anything.
 - Real survey plans carry names, seals, addresses and registration details. They are **never** committed to this repository. The demo plots are original, synthetic inputs defined in [`src/domain/survey/demo-surveys.ts`](src/domain/survey/demo-surveys.ts), and the sample plan offered in the import dialog is a synthetic image in [`public/sample-plans/sample-survey-plan.png`](public/sample-plans/sample-survey-plan.png); any local reference material lives in gitignored folders.
@@ -106,7 +106,7 @@ src/
     shared/       small shared helpers
   features/
     survey-entry/ entry form, coordinate editor, live preview, import launch
-    import/       on-device OCR reader, tap-to-assign dialog, optional corrections log
+    import/       owner-selected crop reader (experimental), zoomable photo stage, tap-to-assign dialog, optional corrections log
     plot-view/    flat SVG scene, world→screen transform, zoom/pan helpers, labels, scale bar, north arrow, drag/select
       projection/ 2.5D illustration projection and SVG renderer
     workspace/    palette, inspector, fit panel, workspace layout
@@ -131,7 +131,7 @@ The stack is TypeScript (strict), React 19, Vite, and Vitest, with [`polygon-cli
 
 ## Roadmap
 
-- **Photo import refinements:** improve real-plan accuracy (currently 15% distances, 0% complete bearings, 15% areas on the evaluated plans), then add human-confirmed corner coordinates, tree/marker notes and harder photos (handwriting, tilt, low light), always keeping candidate assignment owner-driven.
+- **Photo import refinements (experimental):** improve real-plan accuracy further (currently 31.9% distances, 10.6% complete bearings, 84.6% areas with owner-selected crops on eight plans), then add human-confirmed corner coordinates, tree/marker notes and harder photos (handwriting, tilt, low light), always keeping candidate assignment owner-driven. Do not train a model while the plan set is this small.
 - **More survey shapes:** curved boundaries (arc/chord), setbacks, easements and contours.
 - **Offline use and print:** installable PWA with local-first storage, print-friendly PDF export and clearer metric/imperial sheet options.
 

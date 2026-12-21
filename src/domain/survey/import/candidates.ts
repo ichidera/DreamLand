@@ -56,7 +56,7 @@ const PRIME = "['′’`]";
 const DOUBLE_PRIME = '["″”]';
 const NUMBER_CORE = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?`;
 
-const AREA_UNIT_PATTERN = String.raw`(?:m\s*²|m2(?![0-9])|m\s*\^?2|sq\.?\s*m(?![a-z])|sqm(?![a-z])|square\s+met(?:re|er)s?|ft\s*²|ft2(?![0-9])|ft\s*\^?2|sq\.?\s*ft(?![a-z])|sqft(?![a-z])|square\s+feet)`;
+const AREA_UNIT_PATTERN = String.raw`(?:m\s*²|m2(?![0-9])|m\s*\^?2|sq\.?\s*met(?:re|er)s?|sqr\.?\s*(?:mtrs?|met(?:re|er)s?)|sq\.?\s*m(?![a-z])|sqm(?![a-z])|square\s+met(?:re|er)s?|ft\s*²|ft2(?![0-9])|ft\s*\^?2|sq\.?\s*ft(?![a-z])|sqr\.?\s*ft(?![a-z])|sqft(?![a-z])|square\s+feet|acres?|ac(?![a-z])|sf(?![a-z]))`;
 const LENGTH_UNIT_PATTERN = String.raw`(?:met(?:re|er)s?|m(?![a-z0-9²2])|feet|foot|ft(?![a-z])|['′’](?![0-9]))`;
 
 const AREA_NUMBER = new RegExp(
@@ -196,7 +196,7 @@ function collectAreas(line: string, taken: Span[]): TextMatch[] {
     const value = Number(text);
     if (!Number.isFinite(value) || value <= 0) continue;
     taken.push(span);
-    const unitHint: 'm' | 'ft' = /ft/i.test(unit) ? 'ft' : 'm';
+    const unitHint: 'm' | 'ft' = /ft|ac|sf/i.test(unit) ? 'ft' : 'm';
     found.push({
       kind: 'area',
       text,

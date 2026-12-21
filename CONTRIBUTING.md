@@ -33,7 +33,7 @@ npm run build       # typecheck + production build
 ## Project map
 
 - `src/domain/` — pure TypeScript, **no React or DOM imports**. Unit conversion, geometry, bearing parsing, traverse solving, draft evaluation, photo-reading candidates/import contracts, fit checks and resize geometry live here, with tests next to the code (`*.test.ts`).
-- `src/features/` — UI features grouped by concern: `survey-entry`, `import` (local OCR, tap-to-assign, optional corrections log), `plot-view` (including `projection/` for the 2.5D illustration), `workspace`, `export`, `layouts`.
+- `src/features/` — UI features grouped by concern: `survey-entry`, `import` (experimental owner-selected crop reader with whole-page fallback, zoomable photo stage, tap-to-assign, optional corrections log), `plot-view` (including `projection/` for the 2.5D illustration), `workspace`, `export`, `layouts`.
 - `src/ui/` — small shared UI primitives.
 - `src/app/` — app shell, state and autosave wiring.
 - `src/styles/` — design tokens and base styles.
@@ -48,7 +48,7 @@ When adding maths or rules, put them in `src/domain/` with tests and keep compon
 - Domain logic is tested with Vitest (node environment, no browser needed).
 - Run `npm test` before opening a pull request.
 - Add a test when you add or change a calculation, parser, conversion, fit rule, reading candidate rule or resize rule.
-- Local OCR/import changes should be checked in a real browser against the synthetic sample plan, including tap-to-assign, corrections export/delete and apply-to-entry flags. Do not use a real plan for manual checks.
+- Local OCR/import changes should be checked in a real browser against the synthetic sample plan, including owner-drawn/tapped crops, the explicit whole-page fallback, tap-to-assign, corrections export/delete and apply-to-entry flags. Do not use a real plan for manual checks.
 
 ## Changelog and visual changelog discipline
 
@@ -70,7 +70,7 @@ Every milestone or user-visible change is recorded twice. Both updates belong in
   npm run visual:changelog -- vX.Y.Z
   ```
 
-  The script (`scripts/visual-changelog.mjs`) serves the production build, drives the real UI in a headless browser and writes images named `<version>_<UTC timestamp>_<NN-label>.png` into `docs/visual-changelog/`. It includes a local OCR read of the synthetic sample plan, which takes tens of seconds. Use `PW_CHANNEL=msedge` or `PW_CHANNEL=chrome` if auto-detection picks the wrong browser. Make sure `public/ocr/` exists (`npm install` creates it).
+  The script (`scripts/visual-changelog.mjs`) serves the production build, drives the real UI in a headless browser and writes images named `<version>_<UTC timestamp>_<NN-label>.png` into `docs/visual-changelog/`. It draws three owner crop boxes on the synthetic sample plan and waits for the local crop reads (the first box starts the engine; the worker stays warm for the next boxes). Use `PW_CHANNEL=msedge` or `PW_CHANNEL=chrome` if auto-detection picks the wrong browser. Make sure `public/ocr/` exists (`npm install` creates it).
 - Use the version as the argument; `dev_*` or `test_*` captures are local experiments only and must not be committed.
 - Add the new files to the index table in `docs/visual-changelog/README.md` and to `docs/CHANGELOG.md`.
 - If the UI changed, update the capture script so the screenshots show the new reality, and describe each image in the index.

@@ -34,7 +34,7 @@ const ImportSheet = lazy(() =>
 const HERO_POINTS = [
   'Whole-circle & quadrant bearings',
   'Metres or feet',
-  'Photo import on this device',
+  'Experimental photo import, on device',
   'Nothing leaves this device',
 ];
 
@@ -101,10 +101,15 @@ export function SurveyEntryScreen({
             </svg>
           </span>
           <div>
-            <h2>Have a photo of your survey plan?</h2>
+            <div className="photo-import-heading">
+              <h2>Have a photo of your survey plan?</h2>
+              <span className="experimental-badge">Experimental</span>
+            </div>
             <p>
-              The reader highlights numbers and bearings on your photo. You tap each one into its field, then check it
-              like any typed survey. The photo is processed in this browser and never uploaded.
+              Photo import is experimental and not a dependable time-saver yet. You draw a box around one number or
+              bearing, the reader looks only at that crop and still misses many distances and complete bearings, and
+              you tap to assign and check every value. Everything runs in this browser and the photo is never
+              uploaded.
             </p>
           </div>
         </div>
@@ -114,7 +119,7 @@ export function SurveyEntryScreen({
           onClick={() => setImportOpen(true)}
           data-testid="open-import"
         >
-          Import from a photo <span aria-hidden="true">→</span>
+          Open photo import <span aria-hidden="true">→</span>
         </button>
       </section>
 

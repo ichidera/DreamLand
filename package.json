@@ -1,7 +1,7 @@
 {
   "name": "dreamland",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "See your vision for your land — turn a survey plan into a scaled, interactive plot.",
   "license": "Apache-2.0",

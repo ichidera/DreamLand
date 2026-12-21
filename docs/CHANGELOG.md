@@ -9,9 +9,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Planned
 
-- Improve real-plan photo import accuracy (corner-point tables, better DMS recovery, trees/markers, handwriting and tilted photos), always owner-confirmed.
+- Continue expanding the real-plan OCR test set before considering any model training; improve crop reader accuracy on tiny text, split labels and low-resolution scans.
 - Curved boundaries, setbacks, easements and contours.
 - Installable offline PWA and print-friendly export.
+
+## [0.4.0] - 2026-12-21
+
+Fourth milestone: make photo import honestly experimental, switch the primary path to owner-selected crop reading with a zoomable plan beside the assignment table, and evaluate each crop OCR change independently on the same eight-plan set.
+
+### Added
+
+- **Experimental crop-first photo import**
+  - Import dialog is labelled **Experimental** and states that photo import is not a dependable time-saver yet; entry-screen copy and docs carry the same framing.
+  - Zoomable/pannable plan stage beside the always-visible assignment table: wheel/pinch zoom anchored at the pointer, toolbar `−` / zoom % / `+` / reset, select/pan tool toggle, drag-to-draw boxes and tap-to-select boxes, source-coordinate overlays and tappable reading chips.
+  - Owner-selected crop reader (`crop-ocr.ts`, `canvas.ts`, `crop.ts`) reads only the chosen box with a warm local Tesseract worker reused across boxes in one import session. Returns at most one candidate per crop; owner still confirms and taps to assign.
+  - Whole-page reading remains available only as an explicit experimental fallback button; it no longer runs automatically.
+  - Crop strategy defaults to upscaling plus 30° rotation passes, chosen from the measured ablation; restricted character whitelist and single-line mode remain configurable experiment options.
+  - Pure crop helpers for box clamping, rotation angles, anchoring-aware candidate selection, crop OCR text normalisation and usable-box checks, with unit tests.
+- **Crop OCR evaluation**
+  - Same eight evaluable plans, 107 simulated owner boxes, privacy-safe aggregate results in [`docs/OCR-EVALUATION.md`](OCR-EVALUATION.md): crop reader **15/47 distances (31.9%), 5/47 complete bearings (10.6%), 11/13 stated areas (84.6%)** versus the earlier whole-page baseline 7/47 (15%), 0/47 (0%), 2/13 (15%).
+  - Independent ablations tested upscaling, rotation attempts, restricted whitelist and single-line mode; adopted upscaling + rotations because the other features lost punctuation or area-unit context. 107 boxes in 130.3 s (~1.2 s average per box with a warm worker).
+  - Candidate parser now recognises common acre (`AC`/acres), square-foot (`SF`) and square-metre (`SQ. METRES`, `SQR MTRS`) area labels, and crop parsing recovers a decimal point that low-resolution OCR split into a space.
+
+### Changed
+
+- Photo import UI refocused around one-value crop reading: plan beside table, zoom/pan controls, selection box, immediate chip creation, clearer error/info states and experimental wording throughout.
+- Crop extraction uses a tiny source margin plus synthetic white margin instead of generous source padding, preventing adjacent labels from bleeding into a crop.
+- Removed contrast stretching from crop preparation because it amplified paper stripes on low-resolution crops.
+- Cross-rotation scoring now rewards anchored matches and coverage; whitelist passes returning clean text with confidence 0 keep a conservative fallback confidence.
+- App version bumped to `0.4.0` (`package.json`, `package-lock.json`, corrections-log metadata `APP_VERSION`).
+
+### Fixed
+
+- Integer-only area values with no context/unit are no longer invented as candidates; grouped area parsing and unit handling cover more real survey labels.
+- Candidate selection no longer lets an unanchored fragment from a wrong rotation outrank a clean upright value.
+- Crop worker is disposed on file change/dialog close; aborts are handled without leaking worker state.
+
+### Tests and docs
+
+- Added crop helper and import-view tests, plus parser coverage for acre/square-foot/square-metre area labels and split-decimal crop text; suite now **16 files / 157 tests**.
+- Rewrote photo-import sections in `README.md`, `docs/About.md`, `docs/OCR-EVALUATION.md` and in-app copy with the measured crop results and limitations.
+- Updated visual changelog capture for the crop-first/zoomable import flow and README hero capture.
+- New timestamped v0.4.0 visual capture set (1440 × 960 viewport; exports are 2400 × 1650 PNGs).
+
+### Visual record
+
+Fourth timestamped capture set — **v0.4.0**, 2026-12-21 16:00:04 UTC (details in [`visual-changelog/README.md`](visual-changelog/README.md)):
+
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_01-entry.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_02-entry-preview.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_03-import-photo.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_04-workspace.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_05-flat-resize.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_06-zoom-pan.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_07-compare.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_08-share.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_09-perspective.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_10-export-sheet.png`
+- `docs/visual-changelog/v0.4.0_20261221T160004Z_11-export-perspective.png`
+
+### Known limitations
+
+- **Photo import remains experimental.** On eight real plans the crop reader still returned no candidate for 48 of 107 boxes and produced 28 extra/unmatched candidates; only 5/47 complete bearings were read exactly. Split bearing labels, tiny table text and low-resolution scans remain weak. The plan set is small; no model training is planned yet.
+- Whole-page fallback still has the v0.3.0 limitations and low accuracy.
+- OCR engine assets remain locally served from gitignored `public/ocr/` (~14 MB generated at install).
 
 ## [0.3.0] - 2026-12-21
 

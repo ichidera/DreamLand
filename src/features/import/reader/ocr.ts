@@ -5,24 +5,29 @@ import {
   type OcrLine,
   type ReadingCandidate,
 } from '../../../domain/survey/import/candidates';
+import { createCanvas, context2d, enhanceContrast } from './canvas';
+import {
+  abortError,
+  loadOcrEngine,
+  spawnOcrWorker,
+  throwIfAborted,
+  withAbort,
+  type OcrLoggerMessage,
+  type ReadProgress,
+  type TesseractBlock,
+  type WorkerLike,
+} from './ocr-engine';
+
+export type { ReadProgress } from './ocr-engine';
 
 /**
- * Local, on-device OCR for survey plan photos.
+ * Local, on-device whole-page OCR for survey plan photos.
  *
- * Tesseract.js runs in a Web Worker; the engine files are served from this app
- * (public/ocr, generated at install time), so neither the photo nor a request
- * carrying it ever leaves the device. The worker is created lazily and torn
- * down after each read.
+ * The crop reader is the primary route (`crop-ocr.ts`); this whole-page pass is
+ * kept as an explicitly experimental fallback. Both run in a Web Worker using
+ * engine files served from this app (public/ocr, generated at install time), so
+ * the photo never leaves the device.
  */
-export type ReadPhase = 'preparing' | 'engine' | 'reading';
-
-export interface ReadProgress {
-  phase: ReadPhase;
-  message: string;
-  /** 0..1 within the current phase when known. */
-  progress: number | null;
-}
-
 export interface PlanReadResult {
   candidates: ReadingCandidate[];
   rotationDeg: 0 | 90 | 180 | 270;
@@ -41,138 +46,12 @@ export interface ReadPlanOptions {
 const OCR_MAX_DIMENSION = 2600;
 const OCR_UPSCALE_TARGET = 1500;
 const OCR_MAX_UPSCALE = 2;
-const LOW_DYNAMIC_RANGE = 120;
 /** Stop after the upright pass when the plan clearly read well. */
 const GOOD_SCORE = 4.2;
 const GOOD_STRONG_MATCHES = 3;
 
 const ORIENTATION_ORDER = [0, 90, 270, 180] as const;
 type Orientation = (typeof ORIENTATION_ORDER)[number];
-
-function abortError(): Error {
-  const error = new Error('Reading was cancelled.');
-  error.name = 'AbortError';
-  return error;
-}
-
-function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) throw abortError();
-}
-
-function assetUrl(path: string): string {
-  const base = import.meta.env.BASE_URL || '/';
-  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-  return `${normalizedBase}${path.replace(/^\//, '')}`;
-}
-
-const REQUIRED_OCR_ASSETS = [
-  'ocr/worker.min.js',
-  'ocr/lang/eng.traineddata.gz',
-  'ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js',
-  'ocr/core/tesseract-core-simd-lstm.wasm.js',
-  'ocr/core/tesseract-core-lstm.wasm.js',
-] as const;
-
-/**
- * Fail with setup instructions instead of a vague OCR error when the gitignored
- * public/ocr files were not generated. Only local same-origin HEAD checks run.
- */
-async function assertOcrAssetsAvailable(): Promise<void> {
-  const checks = await Promise.all(
-    REQUIRED_OCR_ASSETS.map(async (path) => {
-      try {
-        const response = await fetch(assetUrl(path), { method: 'HEAD', cache: 'no-store' });
-        return response.ok;
-      } catch {
-        return false;
-      }
-    }),
-  );
-  if (checks.every(Boolean)) return;
-  throw new Error(
-    'Local photo-reader files are missing. Run `npm run postinstall` (or `node scripts/vendor-ocr-assets.mjs`), then reload this page. Nothing was uploaded.',
-  );
-}
-
-function createCanvas(width: number, height: number): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(width));
-  canvas.height = Math.max(1, Math.round(height));
-  return canvas;
-}
-
-function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) throw new Error('This browser cannot prepare images for reading.');
-  return context;
-}
-
-/** Grayscale + percentile contrast stretch so pencil lines and faint print separate. */
-function enhanceContrast(canvas: HTMLCanvasElement): void {
-  const context = context2d(canvas);
-  const image = context.getImageData(0, 0, canvas.width, canvas.height);
-  const data = image.data;
-  const histogram = new Uint32Array(256);
-  let samples = 0;
-  for (let i = 0; i < data.length; i += 16) {
-    const r = data[i]!;
-    const g = data[i + 1]!;
-    const b = data[i + 2]!;
-    const gray = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-    data[i] = gray;
-    data[i + 1] = gray;
-    data[i + 2] = gray;
-    histogram[gray]! += 1;
-    samples += 1;
-  }
-  if (samples === 0) return;
-
-  const lowTarget = samples * 0.02;
-  const highTarget = samples * 0.98;
-  let cumulative = 0;
-  let low = 0;
-  let high = 255;
-  for (let value = 0; value < 256; value += 1) {
-    cumulative += histogram[value]!;
-    if (cumulative >= lowTarget) {
-      low = value;
-      break;
-    }
-  }
-  cumulative = 0;
-  for (let value = 0; value < 256; value += 1) {
-    cumulative += histogram[value]!;
-    if (cumulative >= highTarget) {
-      high = value;
-      break;
-    }
-  }
-  if (high - low < LOW_DYNAMIC_RANGE) {
-    const lowStretch = Math.max(0, low - 12);
-    const highStretch = Math.min(255, high + 12);
-    const span = Math.max(1, highStretch - lowStretch);
-    for (let i = 0; i < data.length; i += 4) {
-      const stretched = Math.round(((data[i]! - lowStretch) / span) * 255);
-      const clamped = Math.max(0, Math.min(255, stretched));
-      data[i] = clamped;
-      data[i + 1] = clamped;
-      data[i + 2] = clamped;
-    }
-  } else if (low > 20 || high < 235) {
-    // Gentle stretch even for normal range photos.
-    const lowStretch = Math.max(0, low - 8);
-    const highStretch = Math.min(255, high + 8);
-    const span = Math.max(1, highStretch - lowStretch);
-    for (let i = 0; i < data.length; i += 4) {
-      const stretched = Math.round(((data[i]! - lowStretch) / span) * 255);
-      const clamped = Math.max(0, Math.min(255, stretched));
-      data[i] = clamped;
-      data[i + 1] = clamped;
-      data[i + 2] = clamped;
-    }
-  }
-  context.putImageData(image, 0, 0);
-}
 
 function orientCanvas(source: HTMLCanvasElement, orientation: Orientation): HTMLCanvasElement {
   if (orientation === 0) return source;
@@ -225,23 +104,6 @@ export function unrotateNormalizedBox(
   }
 }
 
-interface TesseractBbox {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-}
-
-interface TesseractLine {
-  text: string;
-  confidence: number;
-  bbox: TesseractBbox;
-}
-
-interface TesseractBlock {
-  paragraphs?: Array<{ lines?: TesseractLine[] }>;
-}
-
 function extractLines(
   blocks: TesseractBlock[] | null | undefined,
   canvasWidth: number,
@@ -270,28 +132,6 @@ function extractLines(
     }
   }
   return lines;
-}
-
-function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise;
-  return new Promise<T>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(abortError());
-      return;
-    }
-    const onAbort = () => reject(abortError());
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort);
-        reject(error instanceof Error ? error : new Error(String(error)));
-      },
-    );
-  });
 }
 
 interface PassResult {
@@ -328,16 +168,6 @@ function betterPass(a: PassResult, b: PassResult): PassResult {
   if (b.score !== a.score) return b.score > a.score ? b : a;
   if (b.strongMatches !== a.strongMatches) return b.strongMatches > a.strongMatches ? b : a;
   return a;
-}
-
-interface WorkerLike {
-  setParameters: (params: Record<string, string>) => Promise<unknown>;
-  recognize: (
-    image: HTMLCanvasElement,
-    options: Record<string, unknown>,
-    output: Record<string, boolean>,
-  ) => Promise<{ data: { blocks?: TesseractBlock[] | null } }>;
-  terminate: () => Promise<unknown>;
 }
 
 /**
@@ -382,17 +212,8 @@ export async function readPlanFromBitmap(
   onProgress?.({ phase: 'engine', message: 'Starting the on-device reader…', progress: 0 });
   throwIfAborted(signal);
 
-  await assertOcrAssetsAvailable();
-  throwIfAborted(signal);
-
-  let TesseractModule: typeof import('tesseract.js');
-  try {
-    const imported = await import('tesseract.js');
-    TesseractModule = imported.default ?? (imported as unknown as typeof import('tesseract.js'));
-  } catch {
-    throw new Error('The on-device reader failed to load. Check your connection to this app and try again.');
-  }
-  const { createWorker, OEM, PSM } = TesseractModule;
+  const TesseractModule = await loadOcrEngine(signal);
+  const { PSM } = TesseractModule;
 
   let worker: WorkerLike | null = null;
   let aborted = false;
@@ -405,35 +226,25 @@ export async function readPlanFromBitmap(
   let passNumber = 0;
   const totalPassesHint = ORIENTATION_ORDER.length;
   try {
-    worker = (await withAbort(
-      createWorker('eng', OEM.LSTM_ONLY, {
-        workerPath: assetUrl('ocr/worker.min.js'),
-        corePath: assetUrl('ocr/core'),
-        langPath: assetUrl('ocr/lang'),
-        cacheMethod: 'none',
-        gzip: true,
-        logger: (message: { status?: string; progress?: number }) => {
-          if (aborted) return;
-          if (message.status === 'recognizing text') {
-            onProgress?.({
-              phase: 'reading',
-              message:
-                passNumber <= 1
-                  ? 'Finding numbers and bearings on the photo…'
-                  : 'Trying another orientation…',
-              progress: typeof message.progress === 'number' ? message.progress : null,
-            });
-          } else if (typeof message.status === 'string' && message.status !== 'loading tesseract core') {
-            onProgress?.({
-              phase: 'engine',
-              message: 'Starting the on-device reader…',
-              progress: typeof message.progress === 'number' ? message.progress : null,
-            });
-          }
-        },
-      }),
-      signal,
-    )) as unknown as WorkerLike;
+    worker = await spawnOcrWorker(TesseractModule, signal, (message: OcrLoggerMessage) => {
+      if (aborted) return;
+      if (message.status === 'recognizing text') {
+        onProgress?.({
+          phase: 'reading',
+          message:
+            passNumber <= 1
+              ? 'Finding numbers and bearings on the photo…'
+              : 'Trying another orientation…',
+          progress: typeof message.progress === 'number' ? message.progress : null,
+        });
+      } else if (typeof message.status === 'string' && message.status !== 'loading tesseract core') {
+        onProgress?.({
+          phase: 'engine',
+          message: 'Starting the on-device reader…',
+          progress: typeof message.progress === 'number' ? message.progress : null,
+        });
+      }
+    });
     throwIfAborted(signal);
 
     await withAbort(

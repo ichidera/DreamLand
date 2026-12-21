@@ -47,10 +47,10 @@ function defaultHint(
     return `Tap the ${kind} where “${selectedCandidate.text}” belongs.`;
   }
   if (armedTarget) {
-    return `Now tap ${targetExpectsLabel(armedTarget)} on the photo to fill this field.`;
+    return `Now draw a box around ${targetExpectsLabel(armedTarget)} on the photo (or tap it) to fill this field.`;
   }
   if (assignmentCount === 0) {
-    return 'Tap a highlighted number on the photo, then tap its field here — or pick a field first.';
+    return 'Draw a box around one number or bearing on the photo, then tap its field here — or pick a field first.';
   }
   return 'Keep assigning, or check any value by tapping it again. The form below stays editable after you continue.';
 }
@@ -186,8 +186,8 @@ export function ImportTargets({
           ) : (
             <p className="candidate-editor-note">
               {selectedCandidate.kind === 'bearing'
-                ? `Photo read “${selectedCandidate.rawText}”. Bearings only go in a bearing column.`
-                : `Photo read “${selectedCandidate.rawText}”. Numbers can fill a distance or the stated area.`}
+                ? `Selected box read “${selectedCandidate.rawText}”. Bearings only go in a bearing column.`
+                : `Selected box read “${selectedCandidate.rawText}”. Numbers can fill a distance or the stated area.`}
             </p>
           )}
         </div>

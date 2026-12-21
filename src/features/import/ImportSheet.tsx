@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { uid } from '../../domain/shared/ids';
 import type { SurveyDraft } from '../../domain/survey/draft';
-import type { ReadingCandidate } from '../../domain/survey/import/candidates';
+import type { NormalizedBox, ReadingCandidate } from '../../domain/survey/import/candidates';
 import type { SurveyReading } from '../../domain/survey/import/reading';
 import { readingToDraft } from '../../domain/survey/import/reading-to-draft';
 import { cornerLabel } from '../../domain/survey/labels';
 import { parseNumberInput, type LengthUnit } from '../../domain/units/units';
 import { Notice } from '../../ui/Notice';
 import { CorrectionsPanel } from './CorrectionsPanel';
-import { ImportImageStage } from './ImportImageStage';
+import {
+  ImportImageStage,
+  type ImportReadMode,
+  type ImportReadStatus,
+} from './ImportImageStage';
 import { ImportTargets } from './ImportTargets';
 import {
   candidateValueError,
@@ -21,6 +25,7 @@ import {
   type SideRow,
 } from './assignment';
 import { makeCandidateCrop, recordCorrection } from './corrections';
+import { createCropReader, type CropReader } from './reader/crop-ocr';
 import { isAcceptedImage, readPlanFromBitmap, type ReadProgress } from './reader/ocr';
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -29,14 +34,14 @@ const LOW_CONFIDENCE = 55;
 const MAX_LOW_CONFIDENCE_NOTES = 5;
 const MAX_PLOT_NAME = 80;
 const READ_ERROR_FALLBACK = 'The photo could not be read. Try a sharper, well-lit image — or type the measurements instead.';
+const CROP_READ_ERROR_FALLBACK =
+  'The selected box could not be read. Try a slightly larger box, zoom in, or type the value instead.';
 const FLASH_DURATION_MS = 3200;
 
 interface ImportSheetProps {
   onClose: () => void;
   onApply: (draft: SurveyDraft, flags: string[]) => void;
 }
-
-type ReadStatus = 'idle' | 'reading' | 'ready' | 'error';
 
 function createInitialRows(): SideRow[] {
   return Array.from({ length: INITIAL_SIDE_COUNT }, () => ({ id: uid('side') }));
@@ -67,7 +72,8 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState('');
   const [plotName, setPlotName] = useState('');
-  const [status, setStatus] = useState<ReadStatus>('idle');
+  const [status, setStatus] = useState<ImportReadStatus>('idle');
+  const [readMode, setReadMode] = useState<ImportReadMode>(null);
   const [progress, setProgress] = useState<ReadProgress | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
@@ -92,8 +98,65 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   const abortRef = useRef<AbortController | null>(null);
   const imageUrlRef = useRef<string | null>(null);
   const fileRef = useRef<File | null>(null);
+  const cropReaderRef = useRef<CropReader | null>(null);
+  const bitmapRef = useRef<ImageBitmap | null>(null);
+  const bitmapPromiseRef = useRef<Promise<ImageBitmap> | null>(null);
+  const sessionRef = useRef(0);
   const loggedCorrectionsRef = useRef<Set<string>>(new Set());
   const flashTimerRef = useRef<number | null>(null);
+
+  const disposeBitmaps = () => {
+    const pending = bitmapPromiseRef.current;
+    bitmapPromiseRef.current = null;
+    if (pending) {
+      void pending
+        .then((bitmap) => bitmap.close())
+        .catch(() => undefined);
+    }
+    if (bitmapRef.current) {
+      bitmapRef.current.close();
+      bitmapRef.current = null;
+    }
+  };
+
+  const disposeCropReader = () => {
+    const reader = cropReaderRef.current;
+    cropReaderRef.current = null;
+    if (reader) void reader.close();
+  };
+
+  const disposeImageSession = () => {
+    sessionRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    disposeCropReader();
+    disposeBitmaps();
+  };
+
+  const openBitmap = async (file: File, session: number): Promise<ImageBitmap> => {
+    if (bitmapRef.current) return bitmapRef.current;
+    if (!bitmapPromiseRef.current) {
+      bitmapPromiseRef.current = createImageBitmap(file, { imageOrientation: 'from-image' });
+    }
+    const pending = bitmapPromiseRef.current;
+    try {
+      const bitmap = await pending;
+      if (sessionRef.current !== session) {
+        bitmap.close();
+        const superseded = new Error('Reading was cancelled.');
+        superseded.name = 'AbortError';
+        throw superseded;
+      }
+      if (bitmapPromiseRef.current === pending) {
+        bitmapPromiseRef.current = null;
+        bitmapRef.current = bitmap;
+      }
+      return bitmap;
+    } catch (error) {
+      if (bitmapPromiseRef.current === pending) bitmapPromiseRef.current = null;
+      throw error;
+    }
+  };
 
   const candidateById = useMemo(
     () => new Map(candidates.map((candidate) => [candidate.id, candidate])),
@@ -130,8 +193,20 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
 
   useEffect(
     () => () => {
+      sessionRef.current += 1;
       abortRef.current?.abort();
       abortRef.current = null;
+      if (cropReaderRef.current) {
+        void cropReaderRef.current.close();
+        cropReaderRef.current = null;
+      }
+      const pending = bitmapPromiseRef.current;
+      bitmapPromiseRef.current = null;
+      if (pending) void pending.then((bitmap) => bitmap.close()).catch(() => undefined);
+      if (bitmapRef.current) {
+        bitmapRef.current.close();
+        bitmapRef.current = null;
+      }
       if (imageUrlRef.current) {
         URL.revokeObjectURL(imageUrlRef.current);
         imageUrlRef.current = null;
@@ -198,44 +273,130 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     setInfoMessage(null);
     setReadError(null);
     setProgress(null);
+    setReadMode(null);
     loggedCorrectionsRef.current.clear();
   };
 
-  const runRead = async (file: File) => {
+  const runCropRead = async (box: NormalizedBox) => {
+    const file = fileRef.current;
+    if (!file) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    resetReadOutputs();
+    const session = sessionRef.current;
+    setSavedFlash(null);
+    setNotice(null);
+    setInfoMessage(null);
+    setReadError(null);
+    setSelectedCandidateId(null);
     setStatus('reading');
+    setReadMode('crop');
+    setProgress({ phase: 'preparing', message: 'Preparing the selected box on this device…', progress: null });
+    try {
+      const bitmap = await openBitmap(file, session);
+      if (controller.signal.aborted || sessionRef.current !== session) return;
+      if (!cropReaderRef.current) cropReaderRef.current = createCropReader();
+      const result = await cropReaderRef.current.read(bitmap, box, {
+        signal: controller.signal,
+        onProgress: (next) => {
+          if (!controller.signal.aborted && sessionRef.current === session) setProgress(next);
+        },
+      });
+      if (controller.signal.aborted || sessionRef.current !== session) return;
+      const candidate = result.candidate;
+      setStatus('ready');
+      setReadMode(null);
+      setProgress(null);
+      if (!candidate) {
+        setInfoMessage(
+          'No clear value was read in that box. Try a slightly larger box, zoom in, or type the value in the form instead.',
+        );
+        return;
+      }
+      setCandidates((previous) => [...previous, candidate]);
+      if (candidate.unitHint && !unitTouched) {
+        setUnit(candidate.unitHint);
+        setUnitTouched(true);
+      }
+      if (armedTarget && isCompatible(candidate, armedTarget) && candidateValueError(candidate) === null) {
+        const targetDescription = describeTarget(armedTarget, rows);
+        tryAssign(candidate, armedTarget);
+        setInfoMessage(`Read “${candidate.text}” from the selected box and filled ${targetDescription}. Check it against the plan.`);
+        return;
+      }
+      setSelectedCandidateId(candidate.id);
+      if (armedTarget) {
+        const wantsBearing = armedTarget.kind === 'side' && armedTarget.field === 'bearing';
+        setArmedTarget(null);
+        setNotice(
+          wantsBearing
+            ? 'That reading is a number, so it cannot fill a bearing column. Tap a distance or the stated area for it.'
+            : 'That reading is a bearing, so it only fits a bearing column. Tap a bearing target for it.',
+        );
+      } else {
+        setInfoMessage(`Read “${candidate.text}” from the selected box. Check it, then tap its field.`);
+      }
+    } catch (error) {
+      if (controller.signal.aborted || sessionRef.current !== session) return;
+      if (error instanceof Error && error.name === 'AbortError') return;
+      setStatus('error');
+      setReadMode(null);
+      setProgress(null);
+      setReadError(error instanceof Error && error.message ? error.message : CROP_READ_ERROR_FALLBACK);
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  };
+
+  const runWholeRead = async () => {
+    const file = fileRef.current;
+    if (!file) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const session = sessionRef.current;
+    resetReadOutputs();
+    setSavedFlash(null);
+    setStatus('reading');
+    setReadMode('whole');
     setProgress({ phase: 'preparing', message: 'Preparing your photo on this device…', progress: null });
     let bitmap: ImageBitmap | null = null;
     try {
       bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || sessionRef.current !== session) return;
       const result = await readPlanFromBitmap(bitmap, {
         signal: controller.signal,
         onProgress: (next) => {
-          if (!controller.signal.aborted) setProgress(next);
+          if (!controller.signal.aborted && sessionRef.current === session) setProgress(next);
         },
       });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || sessionRef.current !== session) return;
       setCandidates(result.candidates);
       setStatus('ready');
+      setReadMode(null);
       setProgress(null);
       if (result.unitGuess) {
         setUnit(result.unitGuess);
         setUnitTouched(true);
       }
       if (result.empty) {
-        setInfoMessage('No numbers were found on this photo. You can try again with a sharper image, or type the measurements instead.');
+        setInfoMessage(
+          'The experimental whole-page read found no values on this photo. Draw a box around one number instead, or type the measurements.',
+        );
       } else if (result.rotationDeg !== 0) {
         setInfoMessage(
-          `Read with the photo treated as rotated ${result.rotationDeg}°. Check each highlighted value against the plan.`,
+          `Whole-page read (experimental) treated the photo as rotated ${result.rotationDeg}°. Check each highlighted value — or draw a box around a value it missed.`,
+        );
+      } else {
+        setInfoMessage(
+          `Whole-page read (experimental) found ${result.candidates.length} reading${result.candidates.length === 1 ? '' : 's'}. It often misses values on real plans — draw a box around any value it missed.`,
         );
       }
     } catch (error) {
-      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return;
+      if (controller.signal.aborted || sessionRef.current !== session) return;
+      if (error instanceof Error && error.name === 'AbortError') return;
       setStatus('error');
+      setReadMode(null);
       setProgress(null);
       setReadError(error instanceof Error && error.message ? error.message : READ_ERROR_FALLBACK);
     } finally {
@@ -256,6 +417,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     }
     setFileError(null);
     setReadError(null);
+    disposeImageSession();
     if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
     const url = URL.createObjectURL(file);
     imageUrlRef.current = url;
@@ -268,8 +430,8 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     setUnit('m');
     setUnitTouched(false);
     setSavedFlash(null);
+    setStatus('idle');
     resetReadOutputs();
-    void runRead(file);
   };
 
   const handleFileInput = (event: ChangeEvent<HTMLInputElement>) => {
@@ -297,8 +459,8 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     }
   };
 
-  const handleReadAgain = () => {
-    if (fileRef.current) void runRead(fileRef.current);
+  const handleWholeRead = () => {
+    if (fileRef.current) void runWholeRead();
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -343,6 +505,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   };
 
   const tryAssign = (candidate: ReadingCandidate, target: AssignTarget) => {
+    setInfoMessage(null);
     const error = candidateValueError(candidate);
     if (error) {
       setNotice(`Fix this value before assigning it: ${error}`);
@@ -489,21 +652,25 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   const applyDisabled = status === 'reading' || assignmentCount === 0 || invalidAssigned;
   const photoStatusLabel =
     status === 'reading'
-      ? 'Reading on this device…'
+      ? readMode === 'crop'
+        ? 'Reading the selected box…'
+        : 'Reading the whole photo…'
       : status === 'error'
         ? 'Could not finish reading'
-        : status === 'ready'
-          ? candidates.length === 0
-            ? 'No numbers found'
-            : `${candidates.length} reading${candidates.length === 1 ? '' : 's'} highlighted`
-          : '';
+        : candidates.length > 0
+          ? `${candidates.length} reading${candidates.length === 1 ? '' : 's'} highlighted`
+          : 'Draw a box around one value';
 
   const footerHint = !imageUrl
     ? 'Choose a photo to start — or type the measurements instead.'
     : status === 'reading'
-      ? 'Reading your photo…'
+      ? readMode === 'crop'
+        ? 'Reading only the selected box on this device…'
+        : 'Reading the whole photo on this device…'
       : assignmentCount === 0
-        ? 'Assign at least one value to continue.'
+        ? candidates.length > 0
+          ? 'Choose a highlighted reading and tap its field to assign it.'
+          : 'Draw a box around one value on the photo to read it.'
         : invalidAssigned
           ? 'An assigned value is not valid — tap its chip to fix it.'
           : 'You can still edit every number in the form afterwards.';
@@ -531,11 +698,15 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
 
         <header className="import-header">
           <div>
-            <p className="eyebrow">Photo import · on this device</p>
-            <h2 id="import-title">Read a survey photo</h2>
+            <p className="eyebrow">Experimental photo import · on this device</p>
+            <div className="import-title-row">
+              <h2 id="import-title">Read a survey photo</h2>
+              <span className="experimental-badge">Experimental</span>
+            </div>
             <p className="import-sub">
-              The reader finds numbers and bearings in the photo. You assign each one, then check the result like
-              any typed survey. Your photo stays in this browser.
+              Photo import is experimental and is not a dependable time-saver yet. Draw a box around one number or
+              bearing — the reader looks only at that crop. You tap to assign it and check every value yourself. Your
+              photo stays in this browser.
             </p>
           </div>
           <button
@@ -575,11 +746,12 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                     <button
                       type="button"
                       className="btn ghost small"
-                      onClick={handleReadAgain}
+                      onClick={handleWholeRead}
                       disabled={status === 'reading'}
+                      title="Secondary fallback: scans the whole photo and often misses values"
                       data-testid="import-read-again"
                     >
-                      Read again
+                      Try whole-page read (experimental)
                     </button>
                   </div>
                 </div>
@@ -589,8 +761,13 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                     {fileError}
                   </p>
                 )}
-                {infoMessage && candidates.length > 0 && status === 'ready' && (
-                  <p className="import-info" role="status">
+                {readError && (
+                  <p className="import-alert" role="alert" data-testid="import-read-error">
+                    {readError}
+                  </p>
+                )}
+                {infoMessage && status !== 'reading' && (
+                  <p className="import-info" role="status" data-testid="import-info">
                     {infoMessage}
                   </p>
                 )}
@@ -599,12 +776,16 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                   imageUrl={imageUrl}
                   fileName={fileName}
                   status={status}
+                  readMode={readMode}
                   candidates={candidates}
                   assignments={assignments}
                   selectedCandidateId={selectedCandidateId}
                   progress={progress}
                   imageRef={imageRef}
                   onChipClick={handleChipClick}
+                  onReadCrop={(box) => {
+                    void runCropRead(box);
+                  }}
                 />
 
                 {candidates.length > 0 && (
@@ -618,81 +799,36 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                     <span>
                       <em className="kind-area">A</em> area
                     </span>
-                    <span className="import-legend-note">Tap a chip to pick it up</span>
+                    <span className="import-legend-note">Tap a chip to pick it up · draw another box for the next value</span>
                   </p>
                 )}
               </section>
 
               <section className="import-right" aria-label="Assign readings to fields">
-                {status === 'reading' && (
-                  <div className="import-waiting">
-                    <h3>Finding numbers on your photo…</h3>
-                    <p>
-                      The first read takes a few seconds while the on-device reader warms up. Nothing is sent over the
-                      network, and the photo stays on this device.
-                    </p>
-                  </div>
-                )}
+                <ImportTargets
+                  rows={rows}
+                  assignmentByTarget={assignmentByTarget}
+                  selectedCandidate={selectedCandidate}
+                  selectedError={selectedError}
+                  armedTarget={armedTarget}
+                  notice={notice}
+                  unit={unit}
+                  unitTouched={unitTouched}
+                  plotName={plotName}
+                  onPlotNameChange={setPlotName}
+                  onTargetClick={handleTargetClick}
+                  onClearTarget={handleClearTarget}
+                  onCandidateTextChange={handleCandidateTextChange}
+                  onClearSelection={() => {
+                    setSelectedCandidateId(null);
+                    setNotice(null);
+                  }}
+                  onAddRow={handleAddRow}
+                  onRemoveRow={handleRemoveRow}
+                  onUnitChange={handleUnitChange}
+                />
 
-                {status !== 'reading' && candidates.length === 0 && (
-                  <div className="import-trouble" data-testid="import-trouble">
-                    <h3>{status === 'error' ? 'This photo could not be read' : 'No numbers were pinned down'}</h3>
-                    <p>
-                      {status === 'error'
-                        ? readError ?? READ_ERROR_FALLBACK
-                        : infoMessage ?? 'The reader did not find any distances, bearings or areas.'}
-                    </p>
-                    <ul>
-                      <li>Use a sharp, evenly lit photo or scan, taken straight above the plan.</li>
-                      <li>Include the whole plan and its numbers inside the frame.</li>
-                      <li>Crop away the desk or background if the plan is small in the photo.</li>
-                    </ul>
-                    <div className="import-trouble-actions">
-                      <button
-                        type="button"
-                        className="btn primary small"
-                        onClick={handleReadAgain}
-                        data-testid="import-retry"
-                      >
-                        Try reading again
-                      </button>
-                      <button type="button" className="btn ghost small" onClick={onClose}>
-                        Type the measurements instead
-                      </button>
-                    </div>
-                    <p className="import-trouble-foot">
-                      Handwriting, stamps and crumpled plans often cannot be read. Typing the numbers is always
-                      available and gives the same honest checks.
-                    </p>
-                  </div>
-                )}
-
-                {status !== 'reading' && candidates.length > 0 && (
-                  <ImportTargets
-                    rows={rows}
-                    assignmentByTarget={assignmentByTarget}
-                    selectedCandidate={selectedCandidate}
-                    selectedError={selectedError}
-                    armedTarget={armedTarget}
-                    notice={notice}
-                    unit={unit}
-                    unitTouched={unitTouched}
-                    plotName={plotName}
-                    onPlotNameChange={setPlotName}
-                    onTargetClick={handleTargetClick}
-                    onClearTarget={handleClearTarget}
-                    onCandidateTextChange={handleCandidateTextChange}
-                    onClearSelection={() => {
-                      setSelectedCandidateId(null);
-                      setNotice(null);
-                    }}
-                    onAddRow={handleAddRow}
-                    onRemoveRow={handleRemoveRow}
-                    onUnitChange={handleUnitChange}
-                  />
-                )}
-
-                {status !== 'reading' && <CorrectionsPanel revision={correctionRevision} />}
+                <CorrectionsPanel revision={correctionRevision} />
                 {savedFlash && (
                   <p className="import-saved" role="status" data-testid="import-saved-flash">
                     {savedFlash}
@@ -721,7 +857,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                   </svg>
                 </span>
                 <h3>Drop a survey plan here</h3>
-                <p>Or choose a photo or scan from this device.</p>
+                <p>Or choose a photo or scan from this device. Photo import is experimental.</p>
                 <button
                   ref={chooseButtonRef}
                   type="button"
@@ -752,26 +888,29 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                 <h3>How import works</h3>
                 <ol>
                   <li>
-                    <strong>Prepare the photo</strong> Your browser brightens it and tries upright or turned
-                    orientations — all on this device.
+                    <strong>Prepare the photo</strong> Your browser brightens it on this device. Nothing is sent over
+                    the network.
                   </li>
                   <li>
-                    <strong>Find the numbers</strong> A local OCR reader highlights distances, bearings and the
-                    stated area. It does not guess where they go.
+                    <strong>Draw a box around one value</strong> The experimental reader looks only at that small crop,
+                    trying a few rotations and scaling it up. It does not scan the whole plan automatically.
                   </li>
                   <li>
-                    <strong>You assign them</strong> Tap a highlighted chip, then its row or field. Correct any
-                    misread value before using it.
+                    <strong>You assign it</strong> Tap the reading, then its row or field. Correct any misread value.
+                    The plan stays beside the table and can be zoomed to check.
                   </li>
                   <li>
-                    <strong>Checks still run</strong> Closure, area comparison and fit checks work exactly as they
-                    do for typed measurements.
+                    <strong>Checks still run</strong> Closure, area comparison and fit checks work exactly as they do
+                    for typed measurements.
                   </li>
                 </ol>
                 <h3>What to expect</h3>
                 <p>
-                  Clean printed plans read best. Handwriting, stamps, folds and tilted photos may read poorly or not at
-                  all. Every number can be corrected, and you can always type the measurements instead.
+                  Photo import is <strong>experimental</strong> and not a dependable time-saver yet. On eight real plans,
+                  the owner-selected crop reader read 15/47 distances, 5/47 complete bearings and 11/13 stated areas
+                  exactly, so check every value. Clean, large print works best; handwriting, stamps, folds, split labels
+                  and tilted photos may read poorly. Every number can be corrected, and you can always type the
+                  measurements instead.
                 </p>
               </aside>
             </div>

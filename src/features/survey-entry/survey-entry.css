@@ -93,6 +93,13 @@
   color: var(--green-deep);
 }
 
+.photo-import-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
 .photo-import-text h2 {
   font-size: 21px;
 }

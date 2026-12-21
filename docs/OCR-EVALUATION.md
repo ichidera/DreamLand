@@ -1,12 +1,64 @@
 # OCR evaluation — local photo reader
 
-This report records how accurately the v0.2.0 local photo reader reads real survey-plan images. The OCR pipeline is unchanged in v0.3.0. All sample plans, extracted candidates and the manual ground truth stayed in gitignored local folders; this report contains only privacy-safe aggregate counts, timings and findings. No plan images, names, addresses, registration details, bearings, distances or areas are reproduced here.
+This report records how accurately DreamLand's on-device photo reader extracts printed survey-plan values. All sample plans, extracted candidates, owner-box coordinates and the manual ground truth stayed in gitignored local folders; this report contains only privacy-safe aggregate counts, timings and findings. No plan images, names, addresses, registration details, bearings, distances or areas are reproduced here.
 
-> The photo reader proposes candidates only. Every reading still has to be assigned and checked by the owner, and boundaries remain for visualization only — confirm them with a licensed surveyor.
+> Photo import is **experimental** and proposes readings only. Every reading still has to be assigned and checked by the owner, and boundaries remain for visualization only — confirm them with a licensed surveyor.
 
-## Result
+## Current crop reader (v0.4.0, experimental)
 
-**Current OCR is not yet dependable on real survey plans.** On eight distinct, legible plans it read about one in seven distances, no complete bearings and about one in seven stated areas correctly.
+The primary photo-import path now asks the owner to draw a small box around one value (or tap one), reads only that crop locally, and keeps the plan beside the assignment table. A warm Tesseract worker is reused across boxes in one import session.
+
+**Result on the same eight distinct evaluable plans, with 107 simulated owner boxes:**
+
+| Measure | Earlier whole-page baseline | Owner-selected crop reader |
+| --- | ---: | ---: |
+| Distances | 7 / 47 (15%) | **15 / 47 (31.9%)** |
+| Complete bearings | 0 / 47 (0%) | **5 / 47 (10.6%)** |
+| Stated areas | 2 / 13 (15%) | **11 / 13 (84.6%)** |
+| Exact values matched | 9 | **31** |
+| Candidates produced | 49 | 59 |
+| Extra / unmatched candidates (noise) | 40 | 28 |
+| Boxes that returned no candidate | — | 48 / 107 |
+| Runtime on the eight evaluated plans | 240 s | **130.3 s** (107 boxes, one reused local worker) |
+
+The crop reader is a clear improvement, especially for stated areas, but it is still experimental: fewer than a third of distances and about one in ten complete bearings were read exactly. Of the 59 crop candidates, 10 were given a different candidate kind from the box being read (for example a numeric value proposed as an area or bearing), so the owner still has to confirm the kind as well as the value.
+
+**Per-box speed:** 107 boxes in one browser session with the worker kept warm took 130.3 s total (about 1.2 s per box on average; median 0.99 s, 90th percentile 1.9 s). The first box in a session also pays the local engine startup cost.
+
+### What was tested — crop ablations
+
+Each change was evaluated separately and then combined on the same eight plans, same simulated owner boxes and same browser/OCR model. Values were counted as correct only on an exact match (within `1e-6`; bearings compared after conversion to decimal degrees, with full minutes and seconds required).
+
+| Strategy | Distances | Bearings | Areas |
+| --- | ---: | ---: | ---: |
+| Crop baseline (no upscale, rotations, whitelist or single-line) | 2 / 47 (4.3%) | 0 / 47 (0%) | 6 / 13 (46.2%) |
+| Baseline + upscaling | 7 / 47 (14.9%) | 2 / 47 (4.3%) | 10 / 13 (76.9%) |
+| Baseline + rotation attempts | 6 / 47 (12.8%) | 0 / 47 (0%) | 6 / 13 (46.2%) |
+| Baseline + restricted character whitelist | 2 / 47 (4.3%) | 0 / 47 (0%) | 5 / 13 (38.5%) |
+| Baseline + single-line mode | 2 / 47 (4.3%) | 0 / 47 (0%) | 8 / 13 (61.5%) |
+| All four features combined | 15 / 47 (31.9%) | 4 / 47 (8.5%) | 7 / 13 (53.8%) |
+| **Adopted default: upscaling + rotations** | **15 / 47 (31.9%)** | **5 / 47 (10.6%)** | **11 / 13 (84.6%)** |
+
+The restricted character set (`digits`, `.`, `°`, `'`, `"`, `N S E W`) and single-line mode did not earn their place as defaults: combined with upscaling and rotations they lost punctuation and area-unit context on small, low-contrast labels, and on their own they did not improve distance recall. They remain available as experiment options in the pure crop strategy, but the default uses upscaling plus rotation attempts with sparse-text mode. Stretch-contrast preprocessing was also removed from crop preparation after it amplified paper stripes on low-resolution crops.
+
+### What was fixed while measuring
+
+- **Neighbouring-label bleed:** source padding used to pull adjacent values into the crop. Crop preparation now keeps only a tiny source margin around the owner's box and adds synthetic white margin before upscaling, so adjacent labels stay out without clipping glyph edges.
+- **Cross-rotation choice:** an unanchored fragment from a wrong rotation could outrank a clean upright value; candidate selection now rewards anchored readings and coverage.
+- **Whitelist confidence quirk:** Tesseract can return clean whitelisted text with confidence 0; non-empty text now receives a conservative fallback confidence instead of being discarded.
+- **Area units:** the candidate parser now recognises common acre (`AC`/acres), square-foot (`SF`), and square-metre (`SQ. METRES`, `SQR MTRS`) labels.
+- **Low-resolution decimal gaps:** when OCR returns a space where a decimal point should be, the one-value crop parser normalises it back to a decimal.
+
+### Why readings are still missed
+
+- **Tiny table and plan text:** glyphs only a few source pixels high lose decimal points and punctuation even after upscaling (for example a distance decimal disappearing or a bearing losing minutes/seconds).
+- **Split bearing labels:** some plans print degrees and minutes in separate fragments along a boundary; one axis-aligned crop around one number cannot reconstruct a complete bearing from both fragments.
+- **Low-resolution copies:** blurred labels still produce blank or partial readings; clean, large print works best.
+- **Small sample:** 47 distances, 47 bearings and 13 areas on eight plans is a reality check, not a benchmark. The earlier 15% distance result in particular was only a “clearly not good” signal; the crop result is better but still experimental. The test set should keep growing before any model training is considered.
+
+## Earlier whole-page baseline (v0.2.0 pipeline, unchanged in v0.3.0)
+
+The original report below is kept for comparison. It evaluates the earlier whole-page reader: **current whole-page OCR was not dependable on real survey plans**, reading about one in seven distances, no complete bearings and about one in seven stated areas correctly.
 
 | Measure | Correct | Expected | Accuracy |
 | --- | ---: | ---: | ---: |
@@ -27,8 +79,6 @@ This report records how accurately the v0.2.0 local photo reader reads real surv
 
 Most dense plans produced almost no usable candidate text. One of the eight evaluated plans supplied 4 of the 7 correct distances, 1 of the 2 correct areas and 23 of the 49 candidates; the others were mostly empty or noise. The two excluded files produced zero candidates.
 
-## What was tested
-
 ### Fresh-clone setup
 
 A clean clone was made inside the gitignored scratch area and validated without copying local state:
@@ -37,11 +87,11 @@ A clean clone was made inside the gitignored scratch area and validated without 
 2. The production build succeeded and its preview server was served locally.
 3. A real local plan was imported in Edge through the production UI. Photo import produced 11 candidates in about 7 seconds. Network capture confirmed only same-origin requests served by the app; no external or CDN requests were made.
 
-If `public/ocr/` is missing, the reader now stops with a clear message telling the owner to run `npm run postinstall` (or `node scripts/vendor-ocr-assets.mjs`) and reload. It does not fall back to a remote service.
+If `public/ocr/` is missing, the reader stops with a clear message telling the owner to run `npm run postinstall` (or `node scripts/vendor-ocr-assets.mjs`) and reload. It does not fall back to a remote service.
 
 ### Accuracy scoring method
 
-- All ten local files were run through the production import flow in Edge and their candidate chips were recorded locally. No real plan data left the machine or entered this repository.
+- All ten local files were run through the production whole-page import flow in Edge and their candidate chips were recorded locally. No real plan data left the machine or entered this repository.
 - Ground truth was transcribed manually from each plan's **legible boundary labels and stated plot area only**.
 - Excluded from ground truth: coordinate tables, road/easement/right-of-way notes, ties, scale bars, spot elevations and other annotations that are not boundary readings.
 - **Distances and areas** had to match the transcribed numeric value exactly (within `1e-6`).
@@ -49,10 +99,11 @@ If `public/ocr/` is missing, the reader now stops with a clear message telling t
 - **Curved boundaries:** each legible boundary segment was counted once, using its arc length for the distance and chord bearing for the bearing.
 - **Duplicates and resolution:** a byte-identical duplicate and a too-low-resolution copy were still processed and reported, but left out of accuracy denominators.
 - **Candidates:** numeric candidates could satisfy a distance or an area slot; each candidate was used at most once and gave priority to a matching distance slot. Bearings only counted against bearing slots. Remaining candidates counted as extra noise.
+- **Crop simulation (v0.4.0):** owner boxes were placed locally around each ground-truth value's printed label, one box per reading; boxes and per-plan results stayed in gitignored scratch storage. The same eight plans and matching rules were used.
 
-## Why readings were missed
+### Why whole-page readings were missed
 
-- **Bearings lose minutes and seconds.** Tesseract frequently returned degree-only fragments such as `89°` where the plan printed a full degree/minute/second bearing. Without the minutes and seconds, the full bearing cannot be assigned, so all 47 bearings were scored as misses.
+- **Bearings lose minutes and seconds.** Tesseract frequently returned degree-only fragments where the plan printed a full degree/minute/second bearing. Without the minutes and seconds, the full bearing cannot be assigned, so all 47 bearings were scored as misses.
 - **Dense plans read poorly.** Small, tightly packed labels and linework left most plans with only a handful of candidates; two files produced no candidates at all.
 - **Area units and digits are hard.** Unsupported unit text (`AC`, `SF`, `SQR MTRS`) and misread leading digits caused most area misses.
 - **Speed varies widely.** Reads took roughly 10–68 seconds per file on the test machine, well above what most owners will wait without clear progress feedback.
@@ -60,6 +111,6 @@ If `public/ocr/` is missing, the reader now stops with a clear message telling t
 ## Scope and limitations
 
 - This evaluates printed measurement extraction only: boundary distances, boundary bearings and stated areas. It does not score corner-point tables, trees/markers, stamps, handwriting or tilted/low-light photos.
-- Results come from one browser (Edge) on one machine with the shipped `eng` model and default preprocessing/rotation strategy. Different hardware, photos or future model/preprocessing changes may produce different counts.
-- The evaluation is intentionally small and manual. It is a reality check for v0.2.0, not a benchmark for surveying accuracy.
-- Because OCR is unreliable on real plans today, DreamLand keeps the owner in the loop: nothing is auto-placed, every reading is editable, unreadable fields stay blank, and the import reminder asks the owner to check every value before trusting the import.
+- Results come from one browser (Edge) on one machine with the shipped `eng` model. Different hardware, photos or future model/preprocessing changes may produce different counts.
+- The evaluation is intentionally small and manual. It is a reality check for local photo import, not a benchmark for surveying accuracy.
+- Because OCR is still unreliable on real plans, DreamLand keeps the owner in the loop: nothing is auto-placed, every reading is editable, unreadable fields stay blank, and the import reminder asks the owner to check every value before trusting the import.
