@@ -28,6 +28,7 @@ interface NumberFieldProps {
   max?: number;
   compact?: boolean;
   testId?: string;
+  disabled?: boolean;
 }
 
 function NumberField({
@@ -40,6 +41,7 @@ function NumberField({
   max,
   compact = false,
   testId,
+  disabled = false,
 }: NumberFieldProps) {
   const [text, setText] = useState(() => formatEditable(value));
 
@@ -70,6 +72,7 @@ function NumberField({
           onBlur={() => setText(formatEditable(value))}
           data-testid={testId}
           autoComplete="off"
+          disabled={disabled}
         />
         {suffix && <span className="input-unit">{suffix}</span>}
       </div>
@@ -80,12 +83,14 @@ function NumberField({
 function RotationField({
   value,
   onChange,
+  disabled = false,
 }: {
   value: number;
   onChange: (rotationDeg: number) => void;
+  disabled?: boolean;
 }) {
   return (
-    <div className="field">
+    <div className={`field ${disabled ? 'is-disabled' : ''}`.trim()}>
       <div className="field-label-row">
         <span>Rotation</span>
         <span className="mono">{Math.round(value)}°</span>
@@ -100,6 +105,7 @@ function RotationField({
           onChange={(event) => onChange(Number(event.target.value))}
           aria-label="Rotation in degrees"
           data-testid="inspector-rotation-slider"
+          disabled={disabled}
         />
         <NumberField
           ariaLabel="Rotation in degrees"
@@ -108,6 +114,7 @@ function RotationField({
           onChange={(next) => onChange(next)}
           compact
           testId="inspector-rotation"
+          disabled={disabled}
         />
       </div>
     </div>
@@ -136,6 +143,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
   const hasHeight = defaultHeightM(item.kind, unit) !== null;
   const heightLabel =
     item.kind === 'building' ? 'Height' : item.kind === 'tree' ? 'Tree height' : 'Plant height';
+  const locked = Boolean(item.locked);
 
   return (
     <section className="panel-section inspector" aria-label={`${item.label} settings`} data-testid="inspector">
@@ -152,15 +160,31 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
       </div>
 
       <label className="field">
-        <span>Label</span>
+        <span>Name</span>
         <input
           className="input"
           value={item.label}
           onChange={(event) => onUpdate({ label: event.target.value })}
           data-testid="inspector-label"
           autoComplete="off"
+          aria-label="Item name"
         />
       </label>
+
+      <label className="toggle inspector-lock">
+        <input
+          type="checkbox"
+          checked={locked}
+          onChange={(event) => onUpdate({ locked: event.target.checked })}
+          data-testid="inspector-lock"
+        />
+        <span>Lock position and size</span>
+      </label>
+      {locked && (
+        <p className="inspector-note" data-testid="inspector-locked-note">
+          This item is locked. You can still rename, duplicate or remove it; unlock to drag or resize it.
+        </p>
+      )}
 
       {item.shape === 'rect' && (
         <>
@@ -172,6 +196,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
               min={minDisplay}
               onChange={(value) => onUpdate({ widthM: toMetres(value, unit) })}
               testId="inspector-width"
+              disabled={locked}
             />
             <NumberField
               label="Depth"
@@ -180,6 +205,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
               min={minDisplay}
               onChange={(value) => onUpdate({ depthM: toMetres(value, unit) })}
               testId="inspector-depth"
+              disabled={locked}
             />
           </div>
           {hasHeight && (
@@ -190,9 +216,14 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
               min={minHeightDisplay}
               onChange={(value) => onUpdate({ heightM: toMetres(value, unit) })}
               testId="inspector-height"
+              disabled={locked}
             />
           )}
-          <RotationField value={item.rotationDeg} onChange={(rotationDeg) => onUpdate({ rotationDeg })} />
+          <RotationField
+            value={item.rotationDeg}
+            onChange={(rotationDeg) => onUpdate({ rotationDeg })}
+            disabled={locked}
+          />
         </>
       )}
 
@@ -205,6 +236,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
             min={minDisplay}
             onChange={(value) => onUpdate({ diameterM: toMetres(value, unit) })}
             testId="inspector-diameter"
+            disabled={locked}
           />
           {hasHeight && (
             <NumberField
@@ -214,6 +246,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
               min={minHeightDisplay}
               onChange={(value) => onUpdate({ heightM: toMetres(value, unit) })}
               testId="inspector-height"
+              disabled={locked}
             />
           )}
         </>
@@ -228,8 +261,13 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
             min={minDisplay}
             onChange={(value) => onUpdate({ lengthM: toMetres(value, unit) })}
             testId="inspector-length"
+            disabled={locked}
           />
-          <RotationField value={item.rotationDeg} onChange={(rotationDeg) => onUpdate({ rotationDeg })} />
+          <RotationField
+            value={item.rotationDeg}
+            onChange={(rotationDeg) => onUpdate({ rotationDeg })}
+            disabled={locked}
+          />
           <p className="inspector-note">
             Fences report length and distance to the boundary only — they do not count as land used or overlap.
           </p>
@@ -249,6 +287,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
           suffix={unitLabel}
           onChange={(value) => onUpdate({ x: toMetres(value, unit) })}
           testId="inspector-x"
+          disabled={locked}
         />
         <NumberField
           label="North of A"
@@ -256,6 +295,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
           suffix={unitLabel}
           onChange={(value) => onUpdate({ y: toMetres(value, unit) })}
           testId="inspector-y"
+          disabled={locked}
         />
       </div>
 

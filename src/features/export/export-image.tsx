@@ -4,18 +4,12 @@ import type { LengthUnit } from '../../domain/units/units';
 import type { FitSummary } from '../../domain/vision/fit';
 import type { VisionItem } from '../../domain/vision/types';
 import type { PlotViewMode } from '../plot-view/projection/project';
+import { downloadBlob, slugify } from '../../ui/download';
 import { EXPORT_HEIGHT, EXPORT_WIDTH, ExportSheet } from './ExportSheet';
 
 const EXPORT_SCALE = 1.5;
 
-function slugify(name: string): string {
-  const slug = name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return slug || 'plot';
-}
+export { downloadBlob };
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -33,22 +27,11 @@ export interface ExportInput {
   fit: FitSummary;
   unit: LengthUnit;
   viewMode?: PlotViewMode;
+  shapeNote?: string | null;
 }
 
 export function exportFileName(plotName: string): string {
   return `${slugify(plotName)}-dreamland.png`;
-}
-
-/** Trigger a browser download for an already-created local blob. */
-export function downloadBlob(blob: Blob, filename: string): void {
-  const downloadUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = downloadUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
 }
 
 /** Render the export sheet and return it as a PNG blob (no server involved). */

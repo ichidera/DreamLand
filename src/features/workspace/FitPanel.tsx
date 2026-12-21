@@ -12,8 +12,9 @@ interface FitPanelProps {
   fit: FitSummary;
   items: VisionItem[];
   unit: LengthUnit;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  selectedIds: string[];
+  multiSelectMode?: boolean;
+  onSelect: (id: string, options?: { additive?: boolean }) => void;
 }
 
 function formatCoverage(pct: number): string {
@@ -49,13 +50,13 @@ function sublineFor(
   } else if (itemFit.placement === 'crossing') {
     text = `${Math.round(itemFit.fractionInside * 100)}% inside · ${formatArea(itemFit.outsideAreaM2, unit)} outside`;
   } else {
-    text = `Entire footprint sits outside the plot`;
+    text = 'All of it sits outside the plot';
   }
   if (overlapNames.length > 0) text += ` · overlaps ${overlapNames.join(', ')}`;
   return text;
 }
 
-export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelProps) {
+export function FitPanel({ fit, items, unit, selectedIds, multiSelectMode = false, onSelect }: FitPanelProps) {
   const labelsById = new Map(items.map((item) => [item.id, item.label]));
   const overlapAreaM2 = fit.overlapPairs.reduce((sum, pair) => sum + pair.areaM2, 0);
   const noIssues = items.length > 0 && fit.itemsOutside.length === 0 && fit.overlapPairs.length === 0;
@@ -64,11 +65,11 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
   const showBreakdown = presentCategories.length > 0 || hasFence;
 
   return (
-    <section className="panel-section fit-panel" aria-label="Fit checks">
+    <section className="panel-section fit-panel" aria-label="Fit check">
       <div className="fit-head">
         <div>
-          <h3>How it fits</h3>
-          <p className="panel-sub">Live check against the boundary</p>
+          <h3>Does it fit?</h3>
+          <p className="panel-sub">Checked as you move things</p>
         </div>
         <div className="coverage-figure">
           <strong data-testid="coverage-pct">{formatCoverage(fit.coveragePct)}</strong>
@@ -137,8 +138,8 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
         <p className="fit-warning" data-testid="fit-outside-warning">
           <span aria-hidden="true">!</span>
           {fit.itemsOutside.length === 1
-            ? '1 item sits outside or across the boundary'
-            : `${fit.itemsOutside.length} items sit outside or across the boundary`}
+            ? '1 item is outside or crosses the boundary'
+            : `${fit.itemsOutside.length} items are outside or cross the boundary`}
         </p>
       )}
       {fit.overlapPairs.length > 0 && (
@@ -156,8 +157,8 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
 
       {items.length === 0 ? (
         <p className="fit-empty">
-          Nothing placed yet. Add a house, driveway, path, pool, lawn, crop plot, tree, plant or fence
-          from the left — these numbers update as you move things around.
+          Nothing placed yet. Add something from the left, try a starter layout, or use a quick-add button.
+          These numbers update as you move things around.
         </p>
       ) : (
         <ul className="fit-list">
@@ -167,22 +168,27 @@ export function FitPanel({ fit, items, unit, selectedId, onSelect }: FitPanelPro
             const meta = ITEM_META[item.kind];
             const status = statusFor(itemFit);
             const overlapNames = itemFit.overlappingWith.map((id) => labelsById.get(id) ?? 'another item');
-            const isSelected = item.id === selectedId;
+            const isSelected = selectedIds.includes(item.id);
             return (
               <li key={item.id}>
                 <button
                   type="button"
                   className={`fit-row ${isSelected ? 'is-selected' : ''}`.trim()}
-                  onClick={() => onSelect(item.id)}
+                  onClick={(event) =>
+                    onSelect(item.id, {
+                      additive: multiSelectMode || event.shiftKey || event.ctrlKey || event.metaKey,
+                    })
+                  }
                   aria-pressed={isSelected}
                   data-testid={`fit-row-${item.id}`}
                 >
                   <span className="fit-dot" style={{ background: meta.color }} aria-hidden="true" />
                   <span className="fit-text">
-                    <strong>{item.label}</strong>
+                    <strong>{item.locked ? `${item.label} (locked)` : item.label}</strong>
                     <small>{sublineFor(itemFit, unit, overlapNames, isLineItem(item))}</small>
                   </span>
                   <span className="fit-chips">
+                    {item.locked && <span className="chip neutral">Locked</span>}
                     <span className={`chip ${status.tone}`}>{status.label}</span>
                     {overlapNames.length > 0 && <span className="chip warn">Overlap</span>}
                   </span>

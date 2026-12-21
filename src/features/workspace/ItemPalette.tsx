@@ -1,4 +1,5 @@
 import { formatEditable, fromMetres, type LengthUnit } from '../../domain/units/units';
+import { QUICK_ADD_PRESETS, type QuickAddId } from '../../domain/vision/starter-layouts';
 import {
   defaultCircleDiameterM,
   defaultFenceLengthM,
@@ -21,11 +22,40 @@ function sizeLabel(kind: ItemKind, unit: LengthUnit): string {
   return `${formatEditable(fromMetres(widthM, unit))} × ${formatEditable(fromMetres(depthM, unit))} ${unitLabel}`;
 }
 
-export function ItemPalette({ unit, onAdd }: { unit: LengthUnit; onAdd: (kind: ItemKind) => void }) {
+export function ItemPalette({
+  unit,
+  onAdd,
+  onQuickAdd,
+}: {
+  unit: LengthUnit;
+  onAdd: (kind: ItemKind) => void;
+  onQuickAdd: (id: QuickAddId) => void;
+}) {
   return (
     <section className="panel-section">
-      <h3>Place on your land</h3>
-      <p className="panel-sub">Click to add, then drag into position. Fences measure length, not area.</p>
+      <h3>Add things to your land</h3>
+      <p className="panel-sub">
+        Tap to add, then drag into place. Fences show length only, not land area.
+      </p>
+
+      <h4 className="palette-subhead">Quick add a group</h4>
+      <div className="quick-add-grid">
+        {QUICK_ADD_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            className="quick-add-button"
+            onClick={() => onQuickAdd(preset.id)}
+            data-testid={`quick-add-${preset.id}`}
+            title={preset.description}
+          >
+            <strong>{preset.label}</strong>
+            <small>{preset.description}</small>
+          </button>
+        ))}
+      </div>
+
+      <h4 className="palette-subhead">One item at a time</h4>
       <div className="palette-grid">
         {ITEM_KINDS.map((kind) => {
           const meta = ITEM_META[kind];

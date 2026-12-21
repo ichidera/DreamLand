@@ -40,6 +40,8 @@ export interface ExportSheetProps {
   unit: LengthUnit;
   dateLabel: string;
   viewMode?: PlotViewMode;
+  /** Shown when the plot outline was estimated from sides and area or a sketch. */
+  shapeNote?: string | null;
 }
 
 function formatCoverage(pct: number): string {
@@ -58,6 +60,7 @@ export function ExportSheet({
   unit,
   dateLabel,
   viewMode = 'flat',
+  shapeNote = null,
 }: ExportSheetProps) {
   const isPerspective = viewMode === 'perspective';
   const sceneHeight = FOOTER_TOP - HEADER_HEIGHT;
@@ -142,6 +145,11 @@ export function ExportSheet({
       <text x={MARGIN_X} y={138} fontSize={16} fill={PLOT_COLORS.muted}>
         {subtitleParts.join('  ·  ')}
       </text>
+      {shapeNote && (
+        <text x={MARGIN_X} y={163} fontSize={13.5} fontWeight={600} fill="#7a4a16">
+          {shapeNote}
+        </text>
+      )}
 
       {/* Plan */}
       {isPerspective ? (

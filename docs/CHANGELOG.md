@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Simple plot entry is now the default:** owners pick a shape — **Rectangle** (two side lengths), **Four sides + area** (estimated outline), or **Draw** corners on a grid and type each real side length — with bearings/distances and corner coordinates kept under **Advanced (survey plan)**. Estimated shapes carry an estimate label and note through the editor, preview, workspace, share/PNG export and printable sheet (`simple-draft.ts`, `SimpleEntry.tsx`, `DrawGrid.tsx`, `shapeEstimateNote`). The four-sides-plus-area estimator now refines around the maximum-area peak so exact square inputs (for example four 20 m sides and 400 m²) resolve instead of missing the peak.
+- **Starter layouts, quick add and Option B:** editable starter layouts for a family home with garden, a small farm and rental plots (`starter-layouts.ts`, `StarterLayoutsPanel.tsx`); quick-add groups for a house + drive, garden corner and farm bed (`ItemPalette.tsx`); and **Copy current as Option B** with unique naming (`SavedLayouts.tsx`). Starter layouts replace canvas items as one undoable history step.
+- **Editing comforts:** undo/redo history (`useHistoryState`) with toolbar buttons and `Ctrl/Cmd+Z` / `Ctrl/Cmd+Y` / `Shift+Ctrl/Cmd+Z`; flat-view snapping to plot edges/corners and other items with alignment guides (`snap.ts`); a two-point measure tool showing distance and a live status message; **Select many** and Shift/Ctrl/Cmd multi-select with group move, duplicate, lock and remove; item lock that blocks drag/resize and disables geometry fields; and item rename. Delete/Backspace removes selected items outside text fields, and drag/resize operations are bracketed into single history entries.
+- **Project file backup and import:** versioned `dreamland-project` format (version 1) exported as JSON and validated on import (`project-file.ts`, `ProjectFileControls.tsx`). Import asks for confirmation in a focus-trapped dialog before replacing the open plot, opens the workspace when the imported geometry is valid, and merges backup layouts by id into saved layouts already on the device. The entry and workspace screens both expose export/import controls.
+- **Printable / Save as PDF sheet:** a print-only A4 landscape sheet (`PrintSheet.tsx`) reuses `ExportSheet` for plot layout, plot size, legend, scale bar/north arrow or perspective note, shape-estimate note and the mandatory notice. Print CSS isolates the sheet so it prints as one page; the workspace adds **Print / Save PDF** using the browser print dialog (choose Save as PDF). No new dependency was added.
+- **Phone/touch and accessibility improvements:** coarse-pointer hit radius (48 px diameter) and larger visual resize handles, touch-sized controls and inputs, responsive single-column layout, and a fix for a mobile entry-grid min-content feedback loop that previously caused the preview canvas and form to keep widening. Added a dismissible first-run Quick tips panel (`dreamland.workspaceHelp.v1`), a simple-mode **Starter rectangle** sample plot, plainer copy across entry/workspace/fit/inspector, a skip link, focus-visible styles, modal focus trap/restoration, keyboard-operable draw grid, stronger muted-text contrast, screen-reader labels/live announcements and reduced-motion support.
 - After a missed crop, photo import explains when the crop or photo resolution is likely too small and suggests zooming in or retaking the photo (`cropLikelyTooSmall` / `isLowResolutionPhoto` helpers, with named 16 px crop-side and 1024 px photo long-edge thresholds).
 - Photo import now warns as soon as a loaded photo has a long edge of 1024 px or less (“This photo is quite small… try a larger photo”), before the owner starts drawing. The empty state lists capture tips: hold the phone flat above the plan, use even light, fill the frame, and photograph the plan in sections so the numbers are large.
 - The photo stage has 90° rotate-left / rotate-right controls; **Reset** restores zoom, pan and rotation. Boxes drawn in a rotated view map back to source coordinates before OCR and candidate overlays map into the rotated view.
@@ -18,14 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Rotated photo views are fitted to the viewport without upscaling small images; nearest-point/tap boxes and drag boxes use display orientation then convert to source coordinates. The existing experimental label, local-only operation, owner confirmation and boundary notice are unchanged.
-- Unit tests extended to **16 files / 162 tests** (photo-resolution helper, quarter-turn rotation and box mapping, fitted rotated sizing, tolerant crop delimiter parsing).
+- PNG/share exports now optionally include the shape-estimate note when the plot was entered as a four-sided sides+area estimate or grid sketch; the mandatory notice is unchanged.
+- The **Import project file** control is a real keyboard-focusable button triggering the local file input rather than a non-focusable label.
+- Unit tests extended to **21 files / 184 tests** (simple-draft shapes/units/estimate notes, project-file parse/serialize/merge, snapping, starter layouts and printable export sheet, plus updated existing tests). Desktop and mobile-viewport/touch-emulated browser smoke checks covered entry shapes and draw grid, starter/quick-add/Option B, undo/redo, snapping guides, measure, multi-select group drag, lock, rename, project export/import, PNG/print layout, pinch zoom, perspective and print PDF page count. **Manual testing on a physical phone was not performed.**
 
 ### Planned
 
 - Run an import-versus-typing timing comparison with real owners; import stays labelled **experimental** until then.
 - Continue expanding the real-plan OCR test set before considering any model training; improve crop reader accuracy on tiny text, split labels and low-resolution scans.
 - Curved boundaries, setbacks, easements and contours.
-- Installable offline PWA and print-friendly export.
+- Installable offline PWA, optional direct PDF download and manual verification/sign-off on real phones.
 
 ## [0.4.0] - 2026-12-21
 

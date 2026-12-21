@@ -8,19 +8,23 @@ import {
 } from '../../domain/survey/draft';
 import { DEMO_SURVEYS, type DemoSurvey } from '../../domain/survey/demo-surveys';
 import { areaUnitLabel, type LengthUnit } from '../../domain/units/units';
+import type { VisionItem } from '../../domain/vision/types';
+import { ProjectFileControls } from '../layouts/ProjectFileControls';
 import { SavedLayoutsSection } from '../layouts/SavedLayouts';
 import type { SavedLayout } from '../layouts/layout-storage';
+import type { ProjectFile } from '../layouts/project-file';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EdgeEditor } from './EdgeEditor';
 import { PointEditor } from './PointEditor';
 import { PreviewCard } from './PreviewCard';
+import { SimpleEntry } from './SimpleEntry';
 
 const UNIT_OPTIONS: ReadonlyArray<{ value: LengthUnit; label: string }> = [
   { value: 'm', label: 'Metres' },
   { value: 'ft', label: 'Feet' },
 ];
 
-const MODE_OPTIONS: ReadonlyArray<{ value: EntryMode; label: string }> = [
+const ADVANCED_MODE_OPTIONS: ReadonlyArray<{ value: 'edges' | 'points'; label: string }> = [
   { value: 'edges', label: 'Bearings & distances' },
   { value: 'points', label: 'Corner coordinates' },
 ];
@@ -32,14 +36,16 @@ const ImportSheet = lazy(() =>
 );
 
 const HERO_POINTS = [
-  'Whole-circle & quadrant bearings',
+  'Pick a shape and type the sides',
+  'Four sides + area? We estimate the outline',
   'Metres or feet',
-  'Experimental photo import, on device',
+  'Photo import is experimental',
   'Nothing leaves this device',
 ];
 
 interface SurveyEntryScreenProps {
   draft: SurveyDraft;
+  items: VisionItem[];
   evaluation: DraftEvaluation;
   layouts: SavedLayout[];
   importFlags: string[];
@@ -52,10 +58,12 @@ interface SurveyEntryScreenProps {
   onDeleteLayout: (id: string) => void;
   onImportApply: (draft: SurveyDraft, flags: string[]) => void;
   onDismissImportFlags: () => void;
+  onProjectImported: (project: ProjectFile, fileName: string) => void;
 }
 
 export function SurveyEntryScreen({
   draft,
+  items,
   evaluation,
   layouts,
   importFlags,
@@ -68,20 +76,29 @@ export function SurveyEntryScreen({
   onDeleteLayout,
   onImportApply,
   onDismissImportFlags,
+  onProjectImported,
 }: SurveyEntryScreenProps) {
   const [importOpen, setImportOpen] = useState(false);
   const hasGeometry = evaluation.geometry !== null;
   const pristine = isPristineDraft(draft);
-  const statedError = draft.statedArea.trim() !== '' ? evaluation.issues.find((issue) => issue.field === 'statedArea') : undefined;
+  const statedError =
+    draft.statedArea.trim() !== ''
+      ? evaluation.issues.find((issue) => issue.field === 'statedArea')
+      : undefined;
+  const simpleMode = draft.mode === 'simple';
+  const showSimpleAreaCheck = !(simpleMode && draft.simple.shape === 'quad');
+  const advancedMode: 'edges' | 'points' = draft.mode === 'points' ? 'points' : 'edges';
+  const entryMode: EntryMode = draft.mode;
 
   return (
-    <main className="entry">
+    <main className="entry" id="main-content" tabIndex={-1}>
       <section className="hero">
         <p className="eyebrow">Step 1 · Bring in the plot</p>
-        <h1>Start with your survey plan.</h1>
+        <h1>Start with your plot.</h1>
         <p className="hero-sub">
-          Type the bearings and distances printed on your plan, import a photo and check each number, or enter corner
-          coordinates. DreamLand draws the land to scale and checks the survey maths as you go.
+          Pick the shape you know best and type the sides — most owners start with a rectangle or with the four
+          sides and area written on their plan. You can also sketch it on a grid, or switch to advanced details
+          from a survey plan if you have them.
         </p>
         <ul className="hero-points">
           {HERO_POINTS.map((point) => (
@@ -143,7 +160,7 @@ export function SurveyEntryScreen({
       )}
 
       <div className="entry-grid">
-        <section className="card entry-card" aria-label="Plot data">
+        <section className="card entry-card" aria-label="Plot shape and size">
           <div className="entry-controls">
             <div className="control-group">
               <span className="control-label">Units</span>
@@ -154,19 +171,33 @@ export function SurveyEntryScreen({
                 ariaLabel="Length unit"
               />
             </div>
-            <div className="control-group">
-              <span className="control-label">Enter by</span>
-              <SegmentedControl
-                options={MODE_OPTIONS}
-                value={draft.mode}
-                onChange={(mode) => onChange({ ...draft, mode })}
-                ariaLabel="Entry method"
-              />
+            <div className="control-group entry-path-group">
+              <span className="control-label">How would you like to start?</span>
+              <div className="segmented" role="group" aria-label="Entry style">
+                <button
+                  type="button"
+                  className={`segmented-option ${simpleMode ? 'is-active' : ''}`.trim()}
+                  aria-pressed={simpleMode}
+                  onClick={() => onChange({ ...draft, mode: 'simple' })}
+                  data-testid="entry-simple"
+                >
+                  Pick a shape
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-option ${!simpleMode ? 'is-active' : ''}`.trim()}
+                  aria-pressed={!simpleMode}
+                  onClick={() => onChange({ ...draft, mode: advancedMode })}
+                  data-testid="entry-advanced"
+                >
+                  Advanced (survey plan)
+                </button>
+              </div>
             </div>
           </div>
 
           <div className="demo-strip">
-            <span className="control-label">Or load a demo plot</span>
+            <span className="control-label">New here? Try a sample plot</span>
             <div className="demo-grid">
               {DEMO_SURVEYS.map((demo) => (
                 <button
@@ -175,7 +206,7 @@ export function SurveyEntryScreen({
                   className="demo-chip"
                   onClick={() => onLoadDemo(demo)}
                   data-testid={`demo-${demo.id}`}
-                  title={`Load the "${demo.title}" demo data`}
+                  title={`Load the "${demo.title}" sample`}
                 >
                   <strong>{demo.title}</strong>
                   <small>{demo.description}</small>
@@ -184,47 +215,70 @@ export function SurveyEntryScreen({
             </div>
           </div>
 
-          {draft.mode === 'edges' ? (
-            <EdgeEditor
-              rows={draft.edges}
-              rowIssues={evaluation.rowIssues}
-              unit={draft.unit}
-              onChange={(edges) => onChange({ ...draft, edges })}
-            />
+          {entryMode === 'simple' ? (
+            <SimpleEntry draft={draft} evaluation={evaluation} onChange={onChange} />
           ) : (
-            <PointEditor
-              rows={draft.points}
-              rowIssues={evaluation.rowIssues}
-              unit={draft.unit}
-              onChange={(points) => onChange({ ...draft, points })}
-            />
+            <div className="advanced-entry">
+              <div className="advanced-entry-head">
+                <div>
+                  <span className="control-label">Survey plan details</span>
+                  <p className="field-hint">
+                    Use these if your plan lists numbered bearings, or easting and northing corner coordinates.
+                    Every number is checked as you type.
+                  </p>
+                </div>
+                <SegmentedControl
+                  options={ADVANCED_MODE_OPTIONS}
+                  value={advancedMode}
+                  onChange={(mode) => onChange({ ...draft, mode })}
+                  ariaLabel="Advanced entry method"
+                />
+              </div>
+              {draft.mode === 'edges' ? (
+                <EdgeEditor
+                  rows={draft.edges}
+                  rowIssues={evaluation.rowIssues}
+                  unit={draft.unit}
+                  onChange={(edges) => onChange({ ...draft, edges })}
+                />
+              ) : (
+                <PointEditor
+                  rows={draft.points}
+                  rowIssues={evaluation.rowIssues}
+                  unit={draft.unit}
+                  onChange={(points) => onChange({ ...draft, points })}
+                />
+              )}
+            </div>
           )}
 
-          <div className="stated-area">
-            <label className="field">
-              <span>
-                Stated area on the plan <em>(optional)</em>
-              </span>
-              <div className={`input-suffix ${statedError ? 'has-error' : ''}`.trim()}>
-                <input
-                  className="input mono num"
-                  value={draft.statedArea}
-                  placeholder="e.g. 600"
-                  inputMode="decimal"
-                  onChange={(event) => onChange({ ...draft, statedArea: event.target.value })}
-                  aria-label="Stated area on the plan"
-                  aria-invalid={Boolean(statedError)}
-                  data-testid="stated-area"
-                  autoComplete="off"
-                />
-                <span className="input-unit">{areaUnitLabel(draft.unit)}</span>
-              </div>
-            </label>
-            <p className="field-hint">
-              We'll check our computed area against it. Mismatches get flagged, not hidden.
-            </p>
-            {statedError && <p className="field-error">{statedError.message}</p>}
-          </div>
+          {showSimpleAreaCheck && (
+            <div className="stated-area">
+              <label className="field">
+                <span>
+                  Area written on your plan <em>(optional)</em>
+                </span>
+                <div className={`input-suffix ${statedError ? 'has-error' : ''}`.trim()}>
+                  <input
+                    className="input mono num"
+                    value={draft.statedArea}
+                    placeholder="e.g. 600"
+                    inputMode="decimal"
+                    onChange={(event) => onChange({ ...draft, statedArea: event.target.value })}
+                    aria-label="Area written on your plan"
+                    aria-invalid={Boolean(statedError)}
+                    data-testid="stated-area"
+                    autoComplete="off"
+                  />
+                  <span className="input-unit">{areaUnitLabel(draft.unit)}</span>
+                </div>
+              </label>
+              <p className="field-hint">
+                We will check our worked-out area against it. If they differ, we flag it rather than hide it.
+              </p>
+              {statedError && <p className="field-error">{statedError.message}</p>}
+            </div>
+          )}
 
           <div className="entry-actions">
             <button
@@ -247,6 +301,12 @@ export function SurveyEntryScreen({
 
         <PreviewCard draft={draft} evaluation={evaluation} />
       </div>
+
+      <ProjectFileControls
+        working={{ draft, items }}
+        layouts={layouts}
+        onImported={onProjectImported}
+      />
 
       {layouts.length > 0 && (
         <SavedLayoutsSection

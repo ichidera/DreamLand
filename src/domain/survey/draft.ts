@@ -9,9 +9,17 @@ import {
   type LengthUnit,
 } from '../units/units';
 import { parseBearing } from './bearing';
+import {
+  changeSimpleDraftUnit,
+  createSimpleDraft,
+  evaluateSimpleDraft,
+  isSimpleDraftPristine,
+  type ShapeEstimate,
+  type SimpleDraft,
+} from './simple-draft';
 import { geometryFromCoordinates, solveTraverse, type PlotGeometry, type TraverseEdgeInput } from './traverse';
 
-export type EntryMode = 'edges' | 'points';
+export type EntryMode = 'simple' | 'edges' | 'points';
 
 export interface EdgeDraftRow {
   id: string;
@@ -29,16 +37,20 @@ export interface SurveyDraft {
   plotName: string;
   unit: LengthUnit;
   mode: EntryMode;
+  /** Friendly shape builder used when `mode` is `simple`. */
+  simple: SimpleDraft;
   edges: EdgeDraftRow[];
   points: PointDraftRow[];
   /** Area printed on the survey plan, in squared display units. Optional. */
   statedArea: string;
 }
 
-export type IssueField = 'bearing' | 'distance' | 'easting' | 'northing' | 'statedArea' | 'general';
+export type IssueField = 'bearing' | 'distance' | 'easting' | 'northing' | 'statedArea' | 'simple' | 'general';
 
 export interface DraftIssue {
   rowId?: string;
+  /** Field key for the friendly shape builder. */
+  fieldKey?: string;
   field: IssueField;
   message: string;
 }
@@ -48,6 +60,11 @@ export interface DraftEvaluation {
   issues: DraftIssue[];
   /** Field-level messages keyed by row id, for inline form feedback. */
   rowIssues: Record<string, Partial<Record<'bearing' | 'distance' | 'easting' | 'northing', string>>>;
+  /** Field-level messages for the friendly shape builder, keyed by field name. */
+  simpleIssues: Record<string, string>;
+  shapeEstimate: ShapeEstimate;
+  /** Short description of how the outline was built. */
+  methodLabel: string;
   statedAreaM2: number | null;
   /** computed − stated (square metres). */
   areaDifferenceM2: number | null;
@@ -73,7 +90,8 @@ export function createEmptyDraft(): SurveyDraft {
   return {
     plotName: 'My plot',
     unit: 'm',
-    mode: 'edges',
+    mode: 'simple',
+    simple: createSimpleDraft(),
     edges: [createEdgeRow(), createEdgeRow(), createEdgeRow(), createEdgeRow()],
     points: [createPointRow(), createPointRow(), createPointRow(), createPointRow()],
     statedArea: '',
@@ -84,7 +102,12 @@ export function createEmptyDraft(): SurveyDraft {
 export function isPristineDraft(draft: SurveyDraft): boolean {
   const edgesBlank = draft.edges.every((row) => row.bearing.trim() === '' && row.distance.trim() === '');
   const pointsBlank = draft.points.every((row) => row.easting.trim() === '' && row.northing.trim() === '');
-  return edgesBlank && pointsBlank && draft.statedArea.trim() === '';
+  return (
+    isSimpleDraftPristine(draft.simple) &&
+    edgesBlank &&
+    pointsBlank &&
+    draft.statedArea.trim() === ''
+  );
 }
 
 /**
@@ -108,6 +131,7 @@ export function changeDraftUnit(draft: SurveyDraft, unit: LengthUnit): SurveyDra
   return {
     ...draft,
     unit,
+    simple: changeSimpleDraftUnit(draft.simple, draft.unit, unit),
     edges: draft.edges.map((row) => ({ ...row, distance: convertLength(row.distance) })),
     points: draft.points.map((row) => ({
       ...row,
@@ -121,6 +145,9 @@ export function changeDraftUnit(draft: SurveyDraft, unit: LengthUnit): SurveyDra
 export function evaluateSurveyDraft(draft: SurveyDraft): DraftEvaluation {
   const issues: DraftIssue[] = [];
   const rowIssues: DraftEvaluation['rowIssues'] = {};
+  let simpleIssues: Record<string, string> = {};
+  let shapeEstimate: ShapeEstimate = 'none';
+  let methodLabel = '';
 
   const setRowIssue = (
     rowId: string,
@@ -133,22 +160,38 @@ export function evaluateSurveyDraft(draft: SurveyDraft): DraftEvaluation {
   };
 
   let statedAreaM2: number | null = null;
-  const statedText = draft.statedArea.trim();
-  if (statedText !== '') {
-    const parsed = parseNumberInput(statedText);
-    if (parsed === null || parsed <= 0) {
-      issues.push({
-        field: 'statedArea',
-        message: 'The stated area should be a positive number — or leave it blank',
-      });
-    } else {
-      statedAreaM2 = areaToSqMetres(parsed, draft.unit);
+  const usesQuadArea = draft.mode === 'simple' && draft.simple.shape === 'quad';
+  if (!usesQuadArea) {
+    const statedText = draft.statedArea.trim();
+    if (statedText !== '') {
+      const parsed = parseNumberInput(statedText);
+      if (parsed === null || parsed <= 0) {
+        issues.push({
+          field: 'statedArea',
+          message: 'The stated area should be a positive number — or leave it blank',
+        });
+      } else {
+        statedAreaM2 = areaToSqMetres(parsed, draft.unit);
+      }
     }
   }
 
   let geometry: PlotGeometry | null = null;
 
-  if (draft.mode === 'edges') {
+  if (draft.mode === 'simple') {
+    const simpleEvaluation = evaluateSimpleDraft(draft.simple, draft.unit);
+    geometry = simpleEvaluation.geometry;
+    simpleIssues = simpleEvaluation.fieldIssues;
+    shapeEstimate = simpleEvaluation.shapeEstimate;
+    methodLabel = simpleEvaluation.methodLabel;
+    for (const issue of simpleEvaluation.issues) {
+      issues.push({ field: 'simple', fieldKey: issue.fieldKey, message: issue.message });
+    }
+    if (simpleEvaluation.requiredAreaM2 !== null) {
+      statedAreaM2 = simpleEvaluation.requiredAreaM2;
+    }
+  } else if (draft.mode === 'edges') {
+    methodLabel = 'Bearings & distances';
     const inputs: TraverseEdgeInput[] = [];
     let valid = true;
     if (draft.edges.length < 3) {
@@ -178,6 +221,7 @@ export function evaluateSurveyDraft(draft: SurveyDraft): DraftEvaluation {
       geometry = solveTraverse(inputs);
     }
   } else {
+    methodLabel = 'Corner coordinates';
     const points: Vec2[] = [];
     let valid = true;
     if (draft.points.length < 3) {
@@ -212,5 +256,15 @@ export function evaluateSurveyDraft(draft: SurveyDraft): DraftEvaluation {
     areaDifferencePct = (areaDifferenceM2 / statedAreaM2) * 100;
   }
 
-  return { geometry, issues, rowIssues, statedAreaM2, areaDifferenceM2, areaDifferencePct };
+  return {
+    geometry,
+    issues,
+    rowIssues,
+    simpleIssues,
+    shapeEstimate,
+    methodLabel,
+    statedAreaM2,
+    areaDifferenceM2,
+    areaDifferencePct,
+  };
 }

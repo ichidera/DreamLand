@@ -39,12 +39,16 @@ export function quadrilateralFromSidesAndArea(
   let previousD = low;
   let previousDiff = areaAt(low) - statedAreaM2;
   let maxArea = areaAt(low);
+  let maxDiagonal = low;
   let diagonal: number | null = null;
 
   for (let step = 1; step <= SCAN_STEPS && diagonal === null; step += 1) {
     const x = low + ((high - low) * step) / SCAN_STEPS;
     const area = areaAt(x);
-    maxArea = Math.max(maxArea, area);
+    if (area > maxArea) {
+      maxArea = area;
+      maxDiagonal = x;
+    }
     const diff = area - statedAreaM2;
     if (previousDiff === 0) diagonal = previousD;
     else if (previousDiff * diff < 0) {
@@ -64,6 +68,73 @@ export function quadrilateralFromSidesAndArea(
     }
     previousD = x;
     previousDiff = diff;
+  }
+
+  if (diagonal === null && previousDiff === 0) diagonal = previousD;
+
+  // When the stated area lands right on the maximum (for example a square typed
+  // as four equal sides and its exact area), no scan sample may cross it. Refine
+  // around the best sample so the peak itself can satisfy the area.
+  if (diagonal === null && maxArea < statedAreaM2) {
+    const stepSize = (high - low) / SCAN_STEPS;
+    let left = Math.max(low, maxDiagonal - stepSize);
+    let right = Math.min(high, maxDiagonal + stepSize);
+    const ratio = (Math.sqrt(5) - 1) / 2;
+    let x1 = right - ratio * (right - left);
+    let x2 = left + ratio * (right - left);
+    let f1 = areaAt(x1);
+    let f2 = areaAt(x2);
+    for (let round = 0; round < BISECTION_ROUNDS; round += 1) {
+      if (f1 < f2) {
+        left = x1;
+        x1 = x2;
+        f1 = f2;
+        x2 = left + ratio * (right - left);
+        f2 = areaAt(x2);
+      } else {
+        right = x2;
+        x2 = x1;
+        f2 = f1;
+        x1 = right - ratio * (right - left);
+        f1 = areaAt(x1);
+      }
+    }
+    const peakDiagonal = (left + right) / 2;
+    const peakArea = areaAt(peakDiagonal);
+    if (peakArea > maxArea) {
+      maxArea = peakArea;
+      maxDiagonal = peakDiagonal;
+    }
+    const peakTolerance = Math.max(1e-7, peakArea * 1e-9);
+    if (statedAreaM2 <= peakArea + peakTolerance) {
+      if (Math.abs(statedAreaM2 - peakArea) <= peakTolerance) {
+        diagonal = peakDiagonal;
+      } else {
+        const bounds: Array<[number, number]> = [
+          [Math.max(low, maxDiagonal - stepSize), maxDiagonal],
+          [maxDiagonal, Math.min(high, maxDiagonal + stepSize)],
+        ];
+        for (const [a, b] of bounds) {
+          const dA = areaAt(a) - statedAreaM2;
+          const dB = areaAt(b) - statedAreaM2;
+          if (dA * dB > 0) continue;
+          let lo = a;
+          let hi = b;
+          let loDiff = dA;
+          for (let round = 0; round < BISECTION_ROUNDS; round += 1) {
+            const mid = (lo + hi) / 2;
+            const midDiff = areaAt(mid) - statedAreaM2;
+            if (loDiff * midDiff <= 0) hi = mid;
+            else {
+              lo = mid;
+              loDiff = midDiff;
+            }
+          }
+          diagonal = (lo + hi) / 2;
+          break;
+        }
+      }
+    }
   }
 
   if (diagonal === null) {

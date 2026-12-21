@@ -103,6 +103,14 @@ interface SavedLayoutsPanelProps {
   onDelete: (id: string) => void;
 }
 
+function uniqueLayoutName(layouts: SavedLayout[], preferred: string): string {
+  const used = new Set(layouts.map((layout) => layout.name.trim().toLowerCase()));
+  if (!used.has(preferred.toLowerCase())) return preferred;
+  let suffix = 2;
+  while (used.has(`${preferred} (${suffix})`.toLowerCase())) suffix += 1;
+  return `${preferred} (${suffix})`;
+}
+
 export function SavedLayoutsPanel({
   layouts,
   onSave,
@@ -113,16 +121,25 @@ export function SavedLayoutsPanel({
   const [name, setName] = useState(`Option ${layouts.length + 1}`);
   const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
+  const saveAs = (nameToSave: string) => {
+    const saved = onSave(nameToSave);
+    if (saved) {
+      setStatus({ tone: 'ok', text: `Saved “${nameToSave}” on this device.` });
+      return true;
+    }
+    setStatus({ tone: 'error', text: 'Could not save — this browser is blocking local storage.' });
+    return false;
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const cleanName = name.trim() || 'Untitled layout';
-    const saved = onSave(cleanName);
-    if (saved) {
-      setStatus({ tone: 'ok', text: `Saved “${cleanName}” on this device.` });
-      setName(`Option ${layouts.length + 2}`);
-    } else {
-      setStatus({ tone: 'error', text: 'Could not save — this browser is blocking local storage.' });
-    }
+    if (saveAs(cleanName)) setName(`Option ${layouts.length + 2}`);
+  };
+
+  const copyAsOptionB = () => {
+    const optionBName = uniqueLayoutName(layouts, 'Option B');
+    if (saveAs(optionBName)) setName(optionBName);
   };
 
   return (
@@ -143,6 +160,16 @@ export function SavedLayoutsPanel({
           Save
         </button>
       </form>
+      <button
+        type="button"
+        className="btn ghost small option-b-button"
+        onClick={copyAsOptionB}
+        data-testid="save-option-b"
+        title="Save a copy of what is on the canvas now so you can change it and compare"
+      >
+        Copy current as Option B
+      </button>
+      <p className="panel-note">Tip: save Option B, change the canvas, then press Compare on Option B to see the difference.</p>
       {status && (
         <p className={`save-status ${status.tone === 'ok' ? 'is-ok' : 'is-error'}`} role="status">
           {status.text}

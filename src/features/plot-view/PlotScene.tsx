@@ -18,6 +18,7 @@ export interface PlotSceneProps {
   transform: ViewTransform;
   showEdgeLabels: boolean;
   selectedId?: string | null;
+  selectedIds?: string[];
   /** Prefix for SVG ids (clip paths, patterns) so several scenes can share a page. */
   idPrefix: string;
   interactive?: boolean;
@@ -66,6 +67,7 @@ export function PlotScene({
   transform,
   showEdgeLabels,
   selectedId,
+  selectedIds,
   idPrefix,
   interactive = false,
   onItemPointerDown,
@@ -79,11 +81,14 @@ export function PlotScene({
   // World CCW (positive signed area) ↔ outward normal in screen space is (−dy, dx).
   const orientation = signedPolygonArea(geometry.vertices) >= 0 ? 1 : -1;
 
-  const selectedItem = selectedId ? items.find((item) => item.id === selectedId) ?? null : null;
-  // Selected area items draw last; a fence selection ring is drawn as an overlay below.
+  const activeSelection = selectedIds ?? (selectedId ? [selectedId] : []);
+  const selectionSet = new Set(activeSelection);
+  const selectedItems = items.filter((item) => selectionSet.has(item.id));
+  const selectedAreaIds = new Set(selectedItems.filter((item) => item.shape !== 'line').map((item) => item.id));
+  // Selected area items draw last; fence selection rings are drawn as an overlay below.
   const orderedItems =
-    selectedItem && selectedItem.shape !== 'line'
-      ? [...items.filter((item) => item.id !== selectedItem.id), selectedItem]
+    selectedAreaIds.size > 0
+      ? [...items.filter((item) => !selectedAreaIds.has(item.id)), ...items.filter((item) => selectedAreaIds.has(item.id))]
       : items;
 
   return (
@@ -106,12 +111,12 @@ export function PlotScene({
         const meta = ITEM_META[item.kind];
         const itemFit = fit.items[item.id];
         const placement = itemFit?.placement ?? 'inside';
-        const isSelected = item.id === selectedId;
+        const isSelected = selectionSet.has(item.id);
         const canDrag = interactive && Boolean(onItemPointerDown);
         const pointerProps = {
           'data-item': item.id,
           onPointerDown: canDrag ? (event: ReactPointerEvent<SVGGElement>) => onItemPointerDown?.(event, item) : undefined,
-          style: canDrag ? { cursor: 'grab' } : undefined,
+          style: canDrag ? { cursor: item.locked ? 'pointer' : 'grab' } : undefined,
         };
 
         if (item.shape === 'line') {
@@ -216,6 +221,16 @@ export function PlotScene({
         return (
           <g key={item.id} {...pointerProps}>
             <title>{`${item.label} · ${meta.name}`}</title>
+            {interactive && (
+              <path
+                d={footprintPath}
+                fill="transparent"
+                stroke="transparent"
+                strokeWidth={18}
+                strokeLinejoin="round"
+                pointerEvents="all"
+              />
+            )}
             {placement !== 'inside' && (
               <path
                 d={footprintPath}
@@ -258,47 +273,52 @@ export function PlotScene({
         );
       })}
 
-      {/* Selection ring */}
-      {selectedItem && selectedItem.shape === 'line' && (() => {
-        const [worldStart, worldEnd] = fenceEndpoints(selectedItem);
-        const a = worldToScreen(transform, worldStart);
-        const b = worldToScreen(transform, worldEnd);
-        return (
-          <g pointerEvents="none">
-            <line
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              stroke="#173a2c"
-              strokeWidth={5}
-              strokeOpacity={0.25}
-              strokeLinecap="round"
-            />
-            <line
-              x1={a.x}
-              y1={a.y}
-              x2={b.x}
-              y2={b.y}
-              stroke="#173a2c"
-              strokeWidth={2.2}
-              strokeDasharray="7 4"
-              strokeLinecap="round"
-            />
-          </g>
-        );
-      })()}
-      {selectedItem && selectedItem.shape !== 'line' && (
-        <path
-          d={closedPath(footprintPolygon(selectedItem).map((point) => worldToScreen(transform, point)))}
-          fill="none"
-          stroke="#173a2c"
-          strokeWidth={2.2}
-          strokeDasharray="7 4"
-          strokeLinejoin="round"
-          pointerEvents="none"
-        />
-      )}
+      {/* Selection rings */}
+      {selectedItems
+        .filter((item) => item.shape === 'line')
+        .map((item) => {
+          const [worldStart, worldEnd] = fenceEndpoints(item);
+          const a = worldToScreen(transform, worldStart);
+          const b = worldToScreen(transform, worldEnd);
+          return (
+            <g key={`select-${item.id}`} pointerEvents="none">
+              <line
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                stroke="#173a2c"
+                strokeWidth={5}
+                strokeOpacity={0.25}
+                strokeLinecap="round"
+              />
+              <line
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                stroke="#173a2c"
+                strokeWidth={2.2}
+                strokeDasharray="7 4"
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        })}
+      {selectedItems
+        .filter((item) => item.shape !== 'line')
+        .map((item) => (
+          <path
+            key={`select-${item.id}`}
+            d={closedPath(footprintPolygon(item).map((point) => worldToScreen(transform, point)))}
+            fill="none"
+            stroke="#173a2c"
+            strokeWidth={2.2}
+            strokeDasharray="7 4"
+            strokeLinejoin="round"
+            pointerEvents="none"
+          />
+        ))}
 
       {/* Boundary line on top */}
       <path

@@ -745,6 +745,282 @@
   justify-content: flex-start;
 }
 
+/* ---------- Quick tips and editing toolbar ---------- */
+
+.workspace-help {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 18px;
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border: 1px solid #c9dbcc;
+  border-radius: var(--radius-lg);
+  background: var(--green-mist);
+  box-shadow: var(--shadow-card);
+}
+
+.workspace-help-copy h2 {
+  font-size: 18px;
+}
+
+.workspace-help-copy ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 24px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.canvas-editbar {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 2px;
+  background: var(--line-strong);
+}
+
+.canvas-editbar .toggle {
+  margin-left: 2px;
+}
+
+/* ---------- Starter layouts + quick add ---------- */
+
+.starter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.starter-button {
+  appearance: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: linear-gradient(180deg, #fffdf8, var(--card-soft));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.05s ease;
+}
+
+.starter-button:hover {
+  border-color: var(--green);
+  box-shadow: 0 8px 16px -12px rgba(23, 68, 52, 0.55);
+}
+
+.starter-button:active {
+  transform: translateY(1px);
+}
+
+.starter-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.starter-text strong {
+  font-size: 13px;
+  color: var(--green-deep);
+}
+
+.starter-text small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.starter-includes {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.starter-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--green-deep);
+}
+
+.palette-subhead {
+  margin: 4px 0 0;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.quick-add-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quick-add-button {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.quick-add-button:hover {
+  border-color: var(--green);
+  background: #fffdf8;
+}
+
+.quick-add-button strong {
+  font-size: 12.5px;
+  color: var(--green-deep);
+}
+
+.quick-add-button small {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.option-b-button {
+  width: 100%;
+}
+
+.panel-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* ---------- Inspector helpers ---------- */
+
+.inspector-lock {
+  align-self: flex-start;
+}
+
+.inspector-empty .panel-sub {
+  margin-top: 2px;
+}
+
+.multi-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 190px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.multi-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card-soft);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.inspector-actions--wrap {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+/* ---------- Printable / Save as PDF sheet ---------- */
+
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+
+  #root,
+  .app {
+    min-height: 0 !important;
+    display: block !important;
+  }
+
+  /* Remove every screen-only sibling from layout so the sheet is exactly one page. */
+  .app > *:not(.print-sheet) {
+    display: none !important;
+  }
+
+  .print-sheet {
+    display: block !important;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+  }
+
+  .print-sheet svg {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 185mm;
+    margin: 0 auto;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1340px) {
@@ -766,6 +1042,9 @@
 }
 
 @media (max-width: 960px) {
+  .workspace-help-copy ul {
+    grid-template-columns: 1fr;
+  }
   .workspace-grid {
     grid-template-columns: 1fr;
   }
@@ -799,5 +1078,48 @@
   }
   .canvas-controls {
     width: 100%;
+  }
+  .workspace-actions {
+    width: 100%;
+  }
+  .canvas-stage {
+    height: clamp(340px, 54vh, 520px);
+  }
+  .side-card {
+    padding: 14px;
+  }
+}
+
+@media (pointer: coarse) {
+  .canvas-editbar .btn {
+    min-height: 40px;
+  }
+  .canvas-editbar .toggle,
+  .toggle {
+    min-height: 40px;
+  }
+  .toggle input {
+    width: 20px;
+    height: 20px;
+  }
+  .canvas-zoom-btn {
+    min-width: 40px;
+    height: 40px;
+  }
+  .palette-item {
+    min-height: 74px;
+  }
+  .palette-item:last-child {
+    min-height: 56px;
+  }
+  .starter-button,
+  .quick-add-button {
+    min-height: 48px;
+  }
+  .inspector-actions .btn {
+    min-height: 40px;
+  }
+  .layout-list--compact .layout-actions .btn {
+    flex: 1 1 auto;
   }
 }

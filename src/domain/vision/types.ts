@@ -17,6 +17,8 @@ interface ItemBase {
   /** Centre of the footprint in world metres (x = east, y = north). */
   x: number;
   y: number;
+  /** Locked items can be selected and renamed but not dragged or resized. */
+  locked?: boolean;
 }
 
 export interface RectItem extends ItemBase {
@@ -314,12 +316,15 @@ export type VisionItemPatch = Partial<{
   diameterM: number;
   heightM: number;
   lengthM: number;
+  locked: boolean;
 }>;
 
 export function applyItemPatch(item: VisionItem, patch: VisionItemPatch): VisionItem {
+  const lockedPatch = patch.locked !== undefined ? { locked: patch.locked } : {};
   if (item.shape === 'line') {
     return {
       ...item,
+      ...lockedPatch,
       label: patch.label ?? item.label,
       x: patch.x ?? item.x,
       y: patch.y ?? item.y,
@@ -331,6 +336,7 @@ export function applyItemPatch(item: VisionItem, patch: VisionItemPatch): Vision
     const nextHeight = patch.heightM !== undefined ? Math.max(patch.heightM, MIN_ITEM_HEIGHT_M) : item.heightM;
     return {
       ...item,
+      ...lockedPatch,
       label: patch.label ?? item.label,
       x: patch.x ?? item.x,
       y: patch.y ?? item.y,
@@ -346,6 +352,7 @@ export function applyItemPatch(item: VisionItem, patch: VisionItemPatch): Vision
       : item.heightM;
   return {
     ...item,
+    ...lockedPatch,
     label: patch.label ?? item.label,
     x: patch.x ?? item.x,
     y: patch.y ?? item.y,

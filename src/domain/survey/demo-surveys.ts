@@ -6,6 +6,7 @@ import {
   type PointDraftRow,
   type SurveyDraft,
 } from './draft';
+import { createSimpleDraft, type SimpleDraft } from './simple-draft';
 import type { LengthUnit } from '../units/units';
 
 /**
@@ -26,6 +27,8 @@ interface DemoSpec {
   plotName: string;
   unit: LengthUnit;
   mode: EntryMode;
+  /** Values to prefill the simple shape form; omitted fields stay empty. */
+  simple?: Partial<SimpleDraft>;
   edges?: Array<[bearing: string, distance: string]>;
   points?: Array<[easting: string, northing: string]>;
   statedArea?: string;
@@ -35,16 +38,11 @@ const DEMO_SPECS: DemoSpec[] = [
   {
     id: 'rect-m',
     title: 'Starter rectangle',
-    description: '50 × 30 m · whole-circle bearings',
+    description: '50 × 30 m · simple shape entry, try changing the sides',
     plotName: 'Starter rectangle',
     unit: 'm',
-    mode: 'edges',
-    edges: [
-      ['90°00\'00"', '50.00'],
-      ['180°00\'00"', '30.00'],
-      ['270°00\'00"', '50.00'],
-      ['0°00\'00"', '30.00'],
-    ],
+    mode: 'simple',
+    simple: { shape: 'rectangle', rectWidth: '50', rectDepth: '30' },
     statedArea: '1500',
   },
   {
@@ -106,6 +104,7 @@ function buildDraft(spec: DemoSpec): SurveyDraft {
     plotName: spec.plotName,
     unit: spec.unit,
     mode: spec.mode,
+    simple: { ...createSimpleDraft(), ...spec.simple },
     edges,
     points,
     statedArea: spec.statedArea ?? '',

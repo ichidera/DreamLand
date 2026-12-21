@@ -29,6 +29,7 @@ export interface PerspectiveSceneProps {
   unit: LengthUnit;
   transform: ViewTransform;
   selectedId?: string | null;
+  selectedIds?: string[];
   interactive?: boolean;
   onItemPointerDown?: (event: ReactPointerEvent<SVGGElement>, item: VisionItem) => void;
 }
@@ -413,9 +414,11 @@ export function PerspectiveScene({
   unit,
   transform,
   selectedId = null,
+  selectedIds,
   interactive = false,
   onItemPointerDown,
 }: PerspectiveSceneProps) {
+  const activeSelection = new Set(selectedIds ?? (selectedId ? [selectedId] : []));
   const plotGround = geometry.vertices.map((vertex) => worldToScreen(transform, projectGround(vertex)));
   const plotPath = closedPath(plotGround);
   const centroidScreen = worldToScreen(transform, projectGround(polygonCentroid(geometry.vertices)));
@@ -438,7 +441,7 @@ export function PerspectiveScene({
 
   const drawings: Drawing[] = ascendingDepth.map((item) => {
     const meta = ITEM_META[item.kind];
-    const selected = item.id === selectedId;
+    const selected = activeSelection.has(item.id);
     const placement = fit.items[item.id]?.placement ?? 'inside';
     const { node, outline, label } =
       item.shape === 'line'
@@ -447,14 +450,33 @@ export function PerspectiveScene({
           ? drawCircleItem(item, selected, ctx)
           : drawRectItem(item, selected, ctx);
     const canDrag = interactive && Boolean(onItemPointerDown);
+    let hitNode: ReactNode = null;
+    if (canDrag) {
+      if (item.shape === 'line') {
+        const [worldStart, worldEnd] = fenceEndpoints(item);
+        const a = worldToScreen(transform, projectGround(worldStart));
+        const b = worldToScreen(transform, projectGround(worldEnd));
+        hitNode = (
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={20} strokeLinecap="round" />
+        );
+      } else {
+        const hitPath = closedPath(
+          footprintPolygon(item).map((point) => worldToScreen(transform, projectGround(point))),
+        );
+        hitNode = (
+          <path d={hitPath} fill="transparent" stroke="transparent" strokeWidth={18} strokeLinejoin="round" pointerEvents="all" />
+        );
+      }
+    }
     const group = (
       <g
         key={item.id}
         data-item={item.id}
         onPointerDown={canDrag ? (event) => onItemPointerDown?.(event, item) : undefined}
-        style={canDrag ? { cursor: 'grab' } : undefined}
+        style={canDrag ? { cursor: item.locked ? 'pointer' : 'grab' } : undefined}
       >
         <title>{`${item.label} · ${meta.name}`}</title>
+        {hitNode}
         {node}
         {label}
       </g>

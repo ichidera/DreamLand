@@ -30,11 +30,11 @@ describe('demo surveys', () => {
     }
   });
 
-  it('starter rectangle: 50 × 30 m, closes exactly, matches its stated area', () => {
+  it('starter rectangle: 50 × 30 m, simple entry, matches its stated area', () => {
     const evaluation = evaluateSurveyDraft(demo('rect-m'));
     expect(evaluation.geometry!.areaM2).toBeCloseTo(1500, 9);
     expect(evaluation.geometry!.perimeterM).toBeCloseTo(160, 9);
-    expect(evaluation.geometry!.closure!.ratio).toBeNull();
+    expect(evaluation.geometry!.closure).toBeNull();
     expect(evaluation.areaDifferenceM2).toBeCloseTo(0, 9);
   });
 
@@ -68,6 +68,7 @@ describe('demo surveys', () => {
 describe('evaluateSurveyDraft — validation', () => {
   it('reports row-level issues without producing geometry', () => {
     const draft = createEmptyDraft();
+    draft.mode = 'edges';
     draft.edges[0] = createEdgeRow('not-a-bearing', '50');
     draft.edges[1] = createEdgeRow('90°00\'00"', '0');
     draft.edges[2] = createEdgeRow('180°00\'00"', '30');
@@ -80,6 +81,7 @@ describe('evaluateSurveyDraft — validation', () => {
 
   it('accepts a plot once every row is valid', () => {
     const draft = createEmptyDraft();
+    draft.mode = 'edges';
     draft.edges = [
       createEdgeRow('90 00 00', '10'),
       createEdgeRow('180 00 00', '10'),

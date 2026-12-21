@@ -32,6 +32,7 @@ export interface ShareDialogProps {
   fit: FitSummary;
   unit: LengthUnit;
   viewMode: PlotViewMode;
+  shapeNote?: string | null;
   onClose: () => void;
 }
 
@@ -47,12 +48,13 @@ export function ShareDialog({
   fit,
   unit,
   viewMode,
+  shapeNote = null,
   onClose,
 }: ShareDialogProps) {
   const safeName = plotName.trim() || 'My plot';
   const exportInput = useMemo<ExportInput>(
-    () => ({ plotName: safeName, geometry, items, fit, unit, viewMode }),
-    [safeName, geometry, items, fit, unit, viewMode],
+    () => ({ plotName: safeName, geometry, items, fit, unit, viewMode, shapeNote }),
+    [safeName, geometry, items, fit, unit, viewMode, shapeNote],
   );
   const filename = useMemo(() => exportFileName(safeName), [safeName]);
   const summary = useMemo(
@@ -201,6 +203,11 @@ export function ShareDialog({
           <p className="share-preview-note">
             PNG sheet · 2400 × 1650 · includes the boundary notice
           </p>
+          {shapeNote && (
+            <p className="share-preview-note share-shape-note" data-testid="share-shape-note">
+              {shapeNote}
+            </p>
+          )}
         </div>
 
         <div className="share-copy-panel">

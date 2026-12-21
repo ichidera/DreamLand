@@ -1,5 +1,6 @@
 import { isPristineDraft, type DraftEvaluation, type DraftIssue, type SurveyDraft } from '../../domain/survey/draft';
 import { cornerLabel } from '../../domain/survey/labels';
+import { simpleShapeEstimateNote } from '../../domain/survey/simple-draft';
 import {
   formatArea,
   formatAreaCompanion,
@@ -59,8 +60,8 @@ function EmptyPreview() {
       </svg>
       <h3>Nothing to draw yet</h3>
       <p>
-        Enter the sides from your survey plan — or load a demo plot. The moment the numbers make a closed shape, your
-        land appears here, to scale.
+        Pick a shape and type the side lengths — or try a sample plot. Your plot appears here, to scale, as soon as
+        there is enough to draw.
       </p>
     </div>
   );
@@ -135,6 +136,22 @@ export function PreviewCard({ draft, evaluation }: PreviewCardProps) {
   const geometry = evaluation.geometry;
   const unit = draft.unit;
   const pristine = isPristineDraft(draft);
+  const shapeNote = draft.mode === 'simple' ? simpleShapeEstimateNote(draft.simple) : null;
+  const simpleShape = draft.mode === 'simple' ? draft.simple.shape : null;
+  const methodTitle =
+    simpleShape === 'rectangle'
+      ? 'Rectangle'
+      : simpleShape === 'quad'
+        ? 'Sides + area'
+        : simpleShape === 'draw'
+          ? 'Grid sketch'
+          : 'Coordinates';
+  const methodSub =
+    simpleShape === 'rectangle'
+      ? 'sides typed'
+      : evaluation.shapeEstimate !== 'none'
+        ? 'estimated outline'
+        : 'sides derived';
 
   return (
     <section className="card preview-card" aria-label="Live plot preview">
@@ -147,6 +164,13 @@ export function PreviewCard({ draft, evaluation }: PreviewCardProps) {
           {unit === 'ft' ? 'Feet' : 'Metres'} · north up
         </span>
       </header>
+
+      {shapeNote && (
+        <div className="estimate-banner" role="note" data-testid="shape-estimate-note">
+          <span className="estimate-badge">Estimated</span>
+          <p>{shapeNote}</p>
+        </div>
+      )}
 
       {geometry ? (
         <>
@@ -168,7 +192,7 @@ export function PreviewCard({ draft, evaluation }: PreviewCardProps) {
             </div>
             {geometry.closure ? (
               <div className="stat">
-                <span className="stat-label">Closure</span>
+                <span className="stat-label">Sides line up</span>
                 {geometry.closure.ratio === null ? (
                   <>
                     <strong className="stat-value tone-good" data-testid="preview-closure">
@@ -193,8 +217,8 @@ export function PreviewCard({ draft, evaluation }: PreviewCardProps) {
             ) : (
               <div className="stat">
                 <span className="stat-label">Method</span>
-                <strong className="stat-value">Coordinates</strong>
-                <span className="stat-sub">sides derived</span>
+                <strong className="stat-value">{methodTitle}</strong>
+                <span className="stat-sub">{methodSub}</span>
               </div>
             )}
           </div>
