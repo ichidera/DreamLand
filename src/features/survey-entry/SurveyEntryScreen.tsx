@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import {
   changeDraftUnit,
   isPristineDraft,
@@ -8,7 +8,6 @@ import {
 } from '../../domain/survey/draft';
 import { DEMO_SURVEYS, type DemoSurvey } from '../../domain/survey/demo-surveys';
 import { areaUnitLabel, type LengthUnit } from '../../domain/units/units';
-import { ImportSheet } from '../import/ImportSheet';
 import { SavedLayoutsSection } from '../layouts/SavedLayouts';
 import type { SavedLayout } from '../layouts/layout-storage';
 import { SegmentedControl } from '../../ui/SegmentedControl';
@@ -25,6 +24,12 @@ const MODE_OPTIONS: ReadonlyArray<{ value: EntryMode; label: string }> = [
   { value: 'edges', label: 'Bearings & distances' },
   { value: 'points', label: 'Corner coordinates' },
 ];
+
+// Keep the OCR reader and its dialog out of the initial bundle; it is fetched
+// only when the owner opens photo import.
+const ImportSheet = lazy(() =>
+  import('../import/ImportSheet').then((module) => ({ default: module.ImportSheet })),
+);
 
 const HERO_POINTS = [
   'Whole-circle & quadrant bearings',
@@ -43,6 +48,7 @@ interface SurveyEntryScreenProps {
   onReset: () => void;
   onOpenWorkspace: () => void;
   onOpenLayout: (layout: SavedLayout) => void;
+  onCompareSaved: (layout: SavedLayout) => void;
   onDeleteLayout: (id: string) => void;
   onImportApply: (draft: SurveyDraft, flags: string[]) => void;
   onDismissImportFlags: () => void;
@@ -58,6 +64,7 @@ export function SurveyEntryScreen({
   onReset,
   onOpenWorkspace,
   onOpenLayout,
+  onCompareSaved,
   onDeleteLayout,
   onImportApply,
   onDismissImportFlags,
@@ -237,17 +244,30 @@ export function SurveyEntryScreen({
       </div>
 
       {layouts.length > 0 && (
-        <SavedLayoutsSection layouts={layouts} onOpen={onOpenLayout} onDelete={onDeleteLayout} />
+        <SavedLayoutsSection
+          layouts={layouts}
+          onOpen={onOpenLayout}
+          onCompare={hasGeometry ? onCompareSaved : undefined}
+          onDelete={onDeleteLayout}
+        />
       )}
 
       {importOpen && (
-        <ImportSheet
-          onClose={() => setImportOpen(false)}
-          onApply={(nextDraft, flags) => {
-            setImportOpen(false);
-            onImportApply(nextDraft, flags);
-          }}
-        />
+        <Suspense
+          fallback={
+            <div className="import-overlay import-loading-overlay" role="status" aria-live="polite">
+              <p className="import-loading-note">Opening the on-device photo reader…</p>
+            </div>
+          }
+        >
+          <ImportSheet
+            onClose={() => setImportOpen(false)}
+            onApply={(nextDraft, flags) => {
+              setImportOpen(false);
+              onImportApply(nextDraft, flags);
+            }}
+          />
+        </Suspense>
       )}
     </main>
   );

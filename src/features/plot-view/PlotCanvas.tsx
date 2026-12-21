@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { LengthUnit } from '../../domain/units/units';
 import { computeFit, type FitSummary } from '../../domain/vision/fit';
 import {
@@ -23,7 +23,19 @@ import {
   type PlotViewMode,
 } from './projection/project';
 import { ScaleBar } from './ScaleBar';
-import { fitView, worldToScreen, type ViewTransform } from './view';
+import {
+  applyCanvasView,
+  DEFAULT_CANVAS_VIEW,
+  fitView,
+  MAX_CANVAS_ZOOM,
+  MIN_CANVAS_ZOOM,
+  panCanvasView,
+  worldToScreen,
+  zoomCanvasViewAt,
+  ZOOM_STEP,
+  type CanvasViewState,
+  type ViewTransform,
+} from './view';
 
 const EMPTY_ITEMS: VisionItem[] = [];
 const DRAG_THRESHOLD_PX = 3;
@@ -35,6 +47,9 @@ const PERSPECTIVE_TAG_WIDTH_PX = 252;
 const PERSPECTIVE_TAG_HEIGHT_PX = 26;
 const PERSPECTIVE_TAG_OFFSET_X_PX = 12;
 const PERSPECTIVE_TAG_OFFSET_Y_PX = 12;
+/** Wheel deltas are pixel-ish per notch; this keeps trackpads smooth and mice responsive. */
+const WHEEL_ZOOM_SENSITIVITY = 0.0015;
+const ZOOM_EPSILON = 1e-6;
 
 export interface PlotCanvasProps {
   geometry: Parameters<typeof computeFit>[0];
@@ -49,6 +64,8 @@ export interface PlotCanvasProps {
   onUpdateItem?: (id: string, patch: VisionItemPatch) => void;
   padding?: number;
   className?: string;
+  /** Enable wheel/pinch zoom, background pan and the zoom controls. */
+  zoomable?: boolean;
 }
 
 interface MoveDragState {
@@ -78,6 +95,24 @@ interface ResizeDragState {
 
 type DragState = MoveDragState | ResizeDragState;
 
+interface PanState {
+  pointerId: number;
+  lastX: number;
+  lastY: number;
+}
+
+interface PinchState {
+  pointerIds: [number, number];
+  startDistance: number;
+  startMidpoint: { x: number; y: number };
+  startView: CanvasViewState;
+}
+
+interface PointerPoint {
+  x: number;
+  y: number;
+}
+
 /** Responsive, optionally interactive plot canvas. */
 export function PlotCanvas({
   geometry,
@@ -92,10 +127,15 @@ export function PlotCanvas({
   onUpdateItem,
   padding = 64,
   className = '',
+  zoomable = false,
 }: PlotCanvasProps) {
   const { ref: containerRef, width, height } = useElementSize<HTMLDivElement>();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const pointersRef = useRef<Map<number, PointerPoint>>(new Map());
+  const panRef = useRef<PanState | null>(null);
+  const pinchRef = useRef<PinchState | null>(null);
+  const [viewState, setViewState] = useState<CanvasViewState>(DEFAULT_CANVAS_VIEW);
   const rawId = useId();
   const idPrefix = useMemo(() => `dl${rawId.replace(/[^a-zA-Z0-9]/g, '')}`, [rawId]);
 
@@ -105,19 +145,56 @@ export function PlotCanvas({
     [fit, geometry, safeItems],
   );
   const isPerspective = viewMode === 'perspective';
-  const transform: ViewTransform | null =
-    width > 0 && height > 0
-      ? isPerspective
-        ? fitPerspectiveView(
-            geometry.vertices,
-            width,
-            height,
-            padding + PERSPECTIVE_EXTRA_PADDING_PX,
-          )
-        : fitView(geometry.vertices, width, height, padding)
-      : null;
+  const baseTransform: ViewTransform | null = useMemo(
+    () =>
+      width > 0 && height > 0
+        ? isPerspective
+          ? fitPerspectiveView(
+              geometry.vertices,
+              width,
+              height,
+              padding + PERSPECTIVE_EXTRA_PADDING_PX,
+            )
+          : fitView(geometry.vertices, width, height, padding)
+        : null,
+    [geometry, height, isPerspective, padding, width],
+  );
+  const transform = useMemo(
+    () =>
+      baseTransform
+        ? applyCanvasView(baseTransform, zoomable ? viewState : DEFAULT_CANVAS_VIEW)
+        : null,
+    [baseTransform, viewState, zoomable],
+  );
   const interactive = Boolean(onSelectItem || onMoveItem || onUpdateItem);
   const hasDragHandlers = Boolean(onMoveItem || onUpdateItem);
+  const hasPointerHandlers = hasDragHandlers || zoomable;
+
+  // A new plot shape or view switch starts from the fitted view again; renaming
+  // the plot or changing unrelated draft text keeps the current zoom and pan.
+  const geometryKey = useMemo(
+    () => geometry.vertices.map((vertex) => `${vertex.x.toFixed(4)},${vertex.y.toFixed(4)}`).join(';'),
+    [geometry.vertices],
+  );
+  useEffect(() => {
+    setViewState(DEFAULT_CANVAS_VIEW);
+  }, [geometryKey, viewMode]);
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!zoomable || !baseTransform || !svg) return;
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const factor = Math.exp(-event.deltaY * WHEEL_ZOOM_SENSITIVITY);
+      setViewState((previous) =>
+        zoomCanvasViewAt(baseTransform, previous, previous.zoom * factor, anchor),
+      );
+    };
+    svg.addEventListener('wheel', handleWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', handleWheel);
+  }, [baseTransform, zoomable]);
   const selectedItem = selectedId
     ? safeItems.find((item) => item.id === selectedId) ?? null
     : null;
@@ -176,64 +253,174 @@ export function PlotCanvas({
     capturePointer(event.pointerId);
   };
 
-  const handleBackgroundPointerDown = () => {
+  const svgPoint = (clientX: number, clientY: number): PointerPoint => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
+  };
+
+  const handleBackgroundPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     onSelectItem?.(null);
+    if (!zoomable || event.button !== 0) return;
+    const pointers = pointersRef.current;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    capturePointer(event.pointerId);
+    if (pointers.size === 1) {
+      panRef.current = {
+        pointerId: event.pointerId,
+        lastX: event.clientX,
+        lastY: event.clientY,
+      };
+      pinchRef.current = null;
+      return;
+    }
+    if (pointers.size === 2) {
+      const entries = [...pointers.entries()];
+      const [firstId, first] = entries[0]!;
+      const [secondId, second] = entries[1]!;
+      panRef.current = null;
+      pinchRef.current = {
+        pointerIds: [firstId, secondId],
+        startDistance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
+        startMidpoint: svgPoint((first.x + second.x) / 2, (first.y + second.y) / 2),
+        startView: viewState,
+      };
+    }
   };
 
   const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - drag.startClientX;
-    const dy = event.clientY - drag.startClientY;
-    if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-    drag.moved = true;
+    if (drag && drag.pointerId === event.pointerId) {
+      const dx = event.clientX - drag.startClientX;
+      const dy = event.clientY - drag.startClientY;
+      if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      drag.moved = true;
 
-    if (drag.kind === 'resize') {
-      if (!onUpdateItem) return;
-      const patch = resizePatchFromDrag(drag.startItem, drag.handle, {
-        x: dx / drag.scale,
-        y: -dy / drag.scale,
-      });
-      onUpdateItem(drag.id, patch);
+      if (drag.kind === 'resize') {
+        if (!onUpdateItem) return;
+        const patch = resizePatchFromDrag(drag.startItem, drag.handle, {
+          x: dx / drag.scale,
+          y: -dy / drag.scale,
+        });
+        onUpdateItem(drag.id, patch);
+        return;
+      }
+
+      if (!onMoveItem) return;
+      if (drag.perspective) {
+        const startProjected = projectGround({ x: drag.itemX, y: drag.itemY });
+        const nextWorld = unprojectGround({
+          x: startProjected.x + dx / drag.scale,
+          y: startProjected.y - dy / drag.scale,
+        });
+        onMoveItem(drag.id, roundPosition(nextWorld.x), roundPosition(nextWorld.y));
+        return;
+      }
+      onMoveItem(
+        drag.id,
+        roundPosition(drag.itemX + dx / drag.scale),
+        roundPosition(drag.itemY - dy / drag.scale),
+      );
       return;
     }
 
-    if (!onMoveItem) return;
-    if (drag.perspective) {
-      const startProjected = projectGround({ x: drag.itemX, y: drag.itemY });
-      const nextWorld = unprojectGround({
-        x: startProjected.x + dx / drag.scale,
-        y: startProjected.y - dy / drag.scale,
-      });
-      onMoveItem(drag.id, roundPosition(nextWorld.x), roundPosition(nextWorld.y));
+    if (!zoomable || !baseTransform) return;
+    const pointers = pointersRef.current;
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    const pinch = pinchRef.current;
+    if (pinch && pointers.size >= 2) {
+      const first = pointers.get(pinch.pointerIds[0]);
+      const second = pointers.get(pinch.pointerIds[1]);
+      if (!first || !second) return;
+      const distance = Math.hypot(second.x - first.x, second.y - first.y) || 1;
+      const midpoint = svgPoint((first.x + second.x) / 2, (first.y + second.y) / 2);
+      const zoomed = zoomCanvasViewAt(
+        baseTransform,
+        pinch.startView,
+        pinch.startView.zoom * (distance / pinch.startDistance),
+        pinch.startMidpoint,
+      );
+      setViewState(
+        panCanvasView(
+          zoomed,
+          midpoint.x - pinch.startMidpoint.x,
+          midpoint.y - pinch.startMidpoint.y,
+        ),
+      );
       return;
     }
-    onMoveItem(
-      drag.id,
-      roundPosition(drag.itemX + dx / drag.scale),
-      roundPosition(drag.itemY - dy / drag.scale),
-    );
+
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+    const dx = event.clientX - pan.lastX;
+    const dy = event.clientY - pan.lastY;
+    pan.lastX = event.clientX;
+    pan.lastY = event.clientY;
+    if (dx !== 0 || dy !== 0) {
+      setViewState((previous) => panCanvasView(previous, dx, dy));
+    }
+  };
+
+  const releasePointer = (pointerId: number) => {
+    try {
+      svgRef.current?.releasePointerCapture(pointerId);
+    } catch {
+      // Already released.
+    }
   };
 
   const handlePointerEnd = (event: ReactPointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    dragRef.current = null;
-    try {
-      svgRef.current?.releasePointerCapture(event.pointerId);
-    } catch {
-      // Already released.
+    if (drag && drag.pointerId === event.pointerId) {
+      dragRef.current = null;
     }
+    if (pointersRef.current.delete(event.pointerId)) {
+      const remaining = [...pointersRef.current.entries()];
+      if (remaining.length === 0) {
+        panRef.current = null;
+        pinchRef.current = null;
+      } else if (remaining.length === 1) {
+        const [pointerId, point] = remaining[0]!;
+        panRef.current = { pointerId, lastX: point.x, lastY: point.y };
+        pinchRef.current = null;
+      } else {
+        const entries = [...pointersRef.current.entries()];
+        const [firstId, first] = entries[0]!;
+        const [secondId, second] = entries[1]!;
+        pinchRef.current = {
+          pointerIds: [firstId, secondId],
+          startDistance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
+          startMidpoint: svgPoint((first.x + second.x) / 2, (first.y + second.y) / 2),
+          startView: viewState,
+        };
+      }
+    }
+    releasePointer(event.pointerId);
   };
 
   const handlePointerCancel = (event: ReactPointerEvent<SVGSVGElement>) => {
     handlePointerEnd(event);
   };
 
+  const stepZoom = (factor: number) => {
+    if (!baseTransform) return;
+    const anchor = { x: width / 2, y: height / 2 };
+    setViewState((previous) =>
+      zoomCanvasViewAt(baseTransform, previous, previous.zoom * factor, anchor),
+    );
+  };
+
+  const resetView = () => setViewState(DEFAULT_CANVAS_VIEW);
+  const isDefaultView =
+    Math.abs(viewState.zoom - 1) < ZOOM_EPSILON &&
+    Math.abs(viewState.panX) < ZOOM_EPSILON &&
+    Math.abs(viewState.panY) < ZOOM_EPSILON;
+
   const perspectiveTagTop = height - PERSPECTIVE_TAG_HEIGHT_PX - PERSPECTIVE_TAG_OFFSET_Y_PX;
 
   return (
-    <div ref={containerRef} className={`plot-canvas ${className}`.trim()}>
+    <div ref={containerRef} className={`plot-canvas ${className}`.trim()} data-testid="plot-canvas">
       {transform && (
         <svg
           ref={svgRef}
@@ -247,10 +434,10 @@ export function PlotCanvas({
               : 'Plot drawn to scale, north up'
           }
           onPointerDown={interactive ? handleBackgroundPointerDown : undefined}
-          onPointerMove={hasDragHandlers ? handlePointerMove : undefined}
-          onPointerUp={hasDragHandlers ? handlePointerEnd : undefined}
-          onPointerCancel={hasDragHandlers ? handlePointerCancel : undefined}
-          style={hasDragHandlers ? { touchAction: 'none' } : undefined}
+          onPointerMove={hasPointerHandlers ? handlePointerMove : undefined}
+          onPointerUp={hasPointerHandlers ? handlePointerEnd : undefined}
+          onPointerCancel={hasPointerHandlers ? handlePointerCancel : undefined}
+          style={hasPointerHandlers ? { touchAction: 'none' } : undefined}
         >
           {isPerspective ? (
             <PerspectiveScene
@@ -333,6 +520,43 @@ export function PlotCanvas({
             );
           })}
         </svg>
+      )}
+      {zoomable && transform && (
+        <div className="canvas-zoom-controls" role="group" aria-label="Canvas zoom and pan">
+          <button
+            type="button"
+            className="canvas-zoom-btn"
+            onClick={() => stepZoom(1 / ZOOM_STEP)}
+            disabled={viewState.zoom <= MIN_CANVAS_ZOOM + ZOOM_EPSILON}
+            aria-label="Zoom out"
+            data-testid="zoom-out"
+          >
+            −
+          </button>
+          <span className="canvas-zoom-level" data-testid="zoom-level" aria-live="polite">
+            {Math.round(viewState.zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            className="canvas-zoom-btn"
+            onClick={() => stepZoom(ZOOM_STEP)}
+            disabled={viewState.zoom >= MAX_CANVAS_ZOOM - ZOOM_EPSILON}
+            aria-label="Zoom in"
+            data-testid="zoom-in"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="canvas-zoom-btn canvas-zoom-reset"
+            onClick={resetView}
+            disabled={isDefaultView}
+            aria-label="Reset zoom and pan"
+            data-testid="zoom-reset"
+          >
+            Reset
+          </button>
+        </div>
       )}
     </div>
   );

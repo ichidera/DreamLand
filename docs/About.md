@@ -48,4 +48,4 @@ Every screen that shows a plot carries a notice: *"For visualization only. Confi
 
 ## Status
 
-Version 0.2.0 is a local-first, browser-only visualization aid: enter or locally import a survey plan, place and resize a vision for the land, check how it fits, save alternatives and export a flat or illustrated perspective image. It does not replace a licensed surveyor or produce legal boundaries.
+Version 0.3.0 is a local-first, browser-only visualization aid: enter or locally import a survey plan, place, resize and zoom around a vision for the land, check how it fits, save and compare alternatives side by side, and export or locally share a flat or illustrated perspective image with a privacy-safe summary. Photo import stays owner-confirmed; its measured limits are published in [`OCR-EVALUATION.md`](OCR-EVALUATION.md). DreamLand does not replace a licensed surveyor or produce legal boundaries.

@@ -9,10 +9,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Planned
 
-- Photo import refinements: corner-point tables, trees/markers, handwriting and tilted photos, always owner-confirmed.
+- Improve real-plan photo import accuracy (corner-point tables, better DMS recovery, trees/markers, handwriting and tilted photos), always owner-confirmed.
 - Curved boundaries, setbacks, easements and contours.
-- Side-by-side comparison of saved layouts.
 - Installable offline PWA and print-friendly export.
+
+## [0.3.0] - 2026-12-21
+
+Third milestone: validate v0.2.0 honestly on real plans, make heavy features load only when needed, and add workspace zoom/pan, side-by-side layout comparison and local sharing.
+
+### Added
+
+- **OCR validation and fresh-clone verification**
+  - Clean-clone validation in a gitignored scratch copy: `npm ci` ran `postinstall`, generated `public/ocr/` (14.1 MB), built successfully and completed a real local photo import in Edge (11 candidates in about 7 s) with only same-origin requests and no external fetch.
+  - Measured v0.2.0 local OCR accuracy on ten private local plans (eight distinct evaluable after excluding a byte-identical duplicate and a too-low-resolution copy): **distances 7/47 (15%), full bearings 0/47 (0%), stated areas 2/13 (15%)**; 49 candidates total, 9 matched, 40 extra/noise. Full 10-file runtime 276 s; evaluated-plan runtime 240 s.
+  - Privacy-safe report in [`docs/OCR-EVALUATION.md`](OCR-EVALUATION.md) with only aggregate counts, timings, method and limitations. All real plans, candidates and ground truth stayed in gitignored local scratch folders.
+  - Runtime asset guard in the reader: missing local OCR files stop with clear `npm run postinstall` instructions instead of a vague failure, and never fall back to a remote engine.
+- **Workspace zoom and pan**
+  - Mouse-wheel and two-finger pinch zoom anchored at the pointer, plus drag-empty-canvas panning and on-canvas `−` / zoom % / `+` / **Reset** controls (`data-testid` zoom buttons). Works in both Flat and Perspective views and shows the current zoom percentage.
+  - Pure view helpers (`applyCanvasView`, `zoomCanvasViewAt`, `panCanvasView`, `clampCanvasZoom`, 0.5×–8× relative to fit) with unit tests. Scale bar and screen-space labels update with zoom; export and fit calculations keep using fitted world geometry.
+  - View resets on plot-shape or Flat/Perspective change, and stays put while renaming the plot or changing unrelated draft text.
+- **Side-by-side layout comparison**
+  - **Compare** action on saved layouts (workspace always; entry screen when the current draft has a closed boundary).
+  - Lazy-loaded comparison dialog with flat previews for current draft and selected saved layout, drawn at the **same pixels-per-metre scale** and each centred in its card, with scale bars, north arrow, item labels and boundary hatching.
+  - Per-layout cards for plot area, coverage, covered/free ground, item count and fit flags; delta table (`Saved − current`) for plot area, coverage in percentage points, covered/free ground, all five land-use categories and item count. Saved layout selector switches the comparison in place.
+  - Clear unavailable message for a saved layout without a valid closed boundary; mandatory boundary notice stays visible in the dialog.
+- **Local sharing**
+  - Workspace **Share** button opens a lazy-loaded local share dialog. It renders the PNG sheet locally (2400 × 1650, mandatory notice included), shows a preview image, and offers:
+    - system share sheet with the PNG file when the browser/OS supports file sharing (`navigator.share`/`canShare`), falling back to download on failure;
+    - always-available **Download PNG**;
+    - copyable privacy-safe plain-text summary (plot area, coverage, covered/free ground, land-use categories, item/fit counts, active view label, boundary notice and "Made locally" line). Clipboard copy has a clear status/fallback; summary stays selectable in the textarea.
+  - Sharing makes no upload or external request; the OS share sheet is only invoked from the owner's click.
+
+### Changed
+
+- **Lazy loading and bundle split:** `ImportSheet` is lazy/Suspense-loaded from the entry screen, `WorkspaceScreen` from `App`, and `CompareDialog`/`ShareDialog`/PNG export only when opened. OCR code (`tesseract.js` chunk) and `/ocr/*` assets/checks load only when a read starts; initial entry load requests neither the OCR chunk nor any `/ocr/*` file. Main JS fell from 571.99 kB (v0.2.0) to **315.97 kB (99.75 kB gzip)**; workspace 16.24 kB, import 41.79 kB, Tesseract 17.22 kB, export-image 205.48 kB, compare 6.84 kB, share 5.25 kB. No chunk exceeds the 500 kB warning limit. The shared preview scene, fit checks and polygon clipping stay in the main chunk because the entry preview needs `PlotCanvas`; OCR and workspace dialogs do not.
+- PNG rendering split into reusable `renderPlotPng`, `downloadBlob` and `downloadPlotImage` exports; download action moved from `App` into the lazy workspace so fit/clipping are not pulled back into the entry via a dynamic import.
+- Compact saved-layout rows in the workspace now stack their info and Open/Compare/Delete actions for readability; full-width entry rows keep inline actions.
+- App version bumped to `0.3.0` (`package.json`, `package-lock.json`, corrections-log metadata `APP_VERSION`).
+- Visual changelog capture script extended with saved Option A/B layouts, zoom/pan, comparison, share dialog and the new 11-shot scenario list, while keeping v0.1.0/v0.2.0 captures untouched.
+
+### Fixed
+
+- Resolved the Vite production warning about chunks larger than 500 kB by lazy-loading photo import, workspace and dialogs; initial JS chunk is under the limit with no build warning.
+- Fresh-clone photo import path is verified after `npm ci` without copied local state; missing OCR assets now produce actionable setup guidance.
+- OCR accuracy is no longer implied to be dependable: README and import docs now link the measured limitations and keep owner confirmation mandatory.
+
+### Tests and docs
+
+- Added unit tests for canvas view zoom/pan math (anchor invariance, clamping, pan), comparison snapshots/deltas/formatting/shared-scale transforms, and share summary content/disclaimer/privacy. Suite is now **14 files / 140 tests** (up from 11 / 127).
+- Added [`docs/OCR-EVALUATION.md`](OCR-EVALUATION.md); updated README, `docs/About.md`, visual-changelog index, scripts docs and this changelog.
+- New timestamped v0.3.0 visual capture set (1440 × 960 viewport; exports are 2400 × 1650 PNGs).
+
+### Visual record
+
+Third timestamped capture set — **v0.3.0**, 2026-12-21 09:53:53 UTC (details in [`visual-changelog/README.md`](visual-changelog/README.md)):
+
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_01-entry.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_02-entry-preview.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_03-import-photo.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_04-workspace.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_05-flat-resize.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_06-zoom-pan.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_07-compare.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_08-share.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_09-perspective.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_10-export-sheet.png`
+- `docs/visual-changelog/v0.3.0_20261221T095353Z_11-export-perspective.png`
+
+### Known limitations
+
+- **OCR accuracy is low on real plans** (8 distinct evaluated plans): 7/47 distances, 0/47 full bearings, 2/13 areas. Most plans produced few candidates; Tesseract often drops minutes/seconds from bearings, and unsupported area units or misread leading digits cause area misses. The reader remains a local candidate helper requiring owner assignment and editing.
+- Comparison is flat-only and compares the current draft with one saved layout at a time; it is not an overlay or a multi-layout matrix, and deltas are shown in the current draft's display unit.
+- Native file sharing depends on browser/OS support for PNG files; when unavailable the PNG is downloaded instead. Clipboard copy depends on browser permission, with the summary textarea kept selectable as fallback.
+- Perspective remains an illustration, not to scale. No curved boundaries, PWA/offline install or print-friendly PDF yet.
+- OCR engine assets add roughly 14 MB of locally served files in `public/ocr/` (generated at install, not committed); reads took roughly 10–68 s per file on the evaluation machine.
 
 ## [0.2.0] - 2026-12-20
 

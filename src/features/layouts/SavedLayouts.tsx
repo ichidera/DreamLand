@@ -15,10 +15,12 @@ function formatSavedAt(iso: string): string {
 function LayoutRow({
   layout,
   onOpen,
+  onCompare,
   onDelete,
 }: {
   layout: SavedLayout;
   onOpen: (layout: SavedLayout) => void;
+  onCompare?: (layout: SavedLayout) => void;
   onDelete: (id: string) => void;
 }) {
   return (
@@ -33,6 +35,16 @@ function LayoutRow({
         <button type="button" className="btn small ghost" onClick={() => onOpen(layout)}>
           Open
         </button>
+        {onCompare && (
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => onCompare(layout)}
+            aria-label={`Compare ${layout.name} with current layout`}
+          >
+            Compare
+          </button>
+        )}
         <button
           type="button"
           className="btn small ghost danger"
@@ -49,10 +61,12 @@ function LayoutRow({
 export function SavedLayoutsSection({
   layouts,
   onOpen,
+  onCompare,
   onDelete,
 }: {
   layouts: SavedLayout[];
   onOpen: (layout: SavedLayout) => void;
+  onCompare?: (layout: SavedLayout) => void;
   onDelete: (id: string) => void;
 }) {
   return (
@@ -68,7 +82,13 @@ export function SavedLayoutsSection({
       </header>
       <ul className="layout-list">
         {layouts.map((layout) => (
-          <LayoutRow key={layout.id} layout={layout} onOpen={onOpen} onDelete={onDelete} />
+          <LayoutRow
+            key={layout.id}
+            layout={layout}
+            onOpen={onOpen}
+            onCompare={onCompare}
+            onDelete={onDelete}
+          />
         ))}
       </ul>
     </section>
@@ -79,10 +99,17 @@ interface SavedLayoutsPanelProps {
   layouts: SavedLayout[];
   onSave: (name: string) => boolean;
   onOpen: (layout: SavedLayout) => void;
+  onCompare?: (layout: SavedLayout) => void;
   onDelete: (id: string) => void;
 }
 
-export function SavedLayoutsPanel({ layouts, onSave, onOpen, onDelete }: SavedLayoutsPanelProps) {
+export function SavedLayoutsPanel({
+  layouts,
+  onSave,
+  onOpen,
+  onCompare,
+  onDelete,
+}: SavedLayoutsPanelProps) {
   const [name, setName] = useState(`Option ${layouts.length + 1}`);
   const [status, setStatus] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -124,7 +151,13 @@ export function SavedLayoutsPanel({ layouts, onSave, onOpen, onDelete }: SavedLa
       {layouts.length > 0 && (
         <ul className="layout-list layout-list--compact">
           {layouts.map((layout) => (
-            <LayoutRow key={layout.id} layout={layout} onOpen={onOpen} onDelete={onDelete} />
+            <LayoutRow
+              key={layout.id}
+              layout={layout}
+              onOpen={onOpen}
+              onCompare={onCompare}
+              onDelete={onDelete}
+            />
           ))}
         </ul>
       )}

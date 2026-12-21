@@ -7,12 +7,13 @@
  * screenshots to docs/visual-changelog/.
  *
  * The capture covers entry, the local photo reader (using the synthetic sample
- * plan), the expanded flat workspace, resize handles, the 2.5D illustration
- * view and both export styles.
+ * plan), the flat workspace, resize handles, workspace zoom/pan, side-by-side
+ * saved-layout comparison, local sharing, the 2.5D illustration view and both
+ * export styles.
  *
  * Usage:
- *   npm run visual:changelog -- v0.2.0
- *   PW_CHANNEL=chrome npm run visual:changelog -- v0.2.0   (optional browser override)
+ *   npm run visual:changelog -- v0.3.0
+ *   PW_CHANNEL=chrome npm run visual:changelog -- v0.3.0   (optional browser override)
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -52,6 +53,18 @@ async function setField(page, testId, value) {
   await input.click();
   await input.fill(String(value));
   await input.blur();
+}
+
+async function deselect(page) {
+  const box = await page.getByTestId('plot-canvas').boundingBox();
+  if (!box) throw new Error('The workspace canvas was not found.');
+  await page.mouse.click(box.x + box.width - 36, box.y + box.height - 36);
+}
+
+async function saveLayout(page, name) {
+  await page.getByTestId('layout-name').fill(name);
+  await page.getByTestId('save-layout').click();
+  await page.getByText(`Saved “${name}” on this device.`).waitFor();
 }
 
 async function captureImport(page) {
@@ -204,15 +217,19 @@ async function main() {
     await placeRect({ kind: 'building', label: 'Home', width: 13, depth: 9, east: 23, north: -14, height: 4.2 });
     await placeRect({ kind: 'road', label: 'Drive', width: 18, depth: 3.5, east: 23, north: -34, rotation: 0 });
     await placeRect({ kind: 'lawn', label: 'Lawn', width: 15, depth: 12, east: 8, north: -18 });
+    // First saved option has only Home, Drive and Lawn so comparing it with the
+    // finished layout shows clear coverage and land-use deltas.
+    await saveLayout(page, 'Option A');
     await placeRect({ kind: 'path', label: 'Path', width: 10, depth: 1.2, east: 27, north: -23 });
     await placeRect({ kind: 'pool', label: 'Pool', width: 8, depth: 4, east: 34, north: -27 });
     await placeRect({ kind: 'crop', label: 'Crop plot', width: 8, depth: 7, east: 8, north: -29.5 });
     await placeCircle({ kind: 'tree', label: 'Tree', diameter: 4, east: 34, north: -12, height: 6.5 });
     await placeCircle({ kind: 'plant', label: 'Plant', diameter: 0.8, east: 20, north: -22, height: 0.9 });
     await placeFence({ label: 'Garden fence', length: 10, east: 21, north: -27.5, rotation: 0 });
+    await saveLayout(page, 'Option B');
 
     // Deselect so the flat overview reads cleanly.
-    await page.locator('.plot-canvas').click({ position: { x: 14, y: 14 } });
+    await deselect(page);
     await page.waitForTimeout(150);
     await shot(4, 'workspace', { fullPage: true });
 
@@ -223,28 +240,65 @@ async function main() {
     await page.waitForTimeout(150);
     await shot(5, 'flat-resize', { fullPage: true });
 
-    // Deselect, then 07 — flat export (the action comes before the perspective capture,
-    // but keeps the numbered story in view order).
-    await page.locator('.plot-canvas').click({ position: { x: 14, y: 14 } });
+    // 06 — Workspace zoom and pan: zoom in twice, then drag empty canvas to pan.
+    await deselect(page);
+    await page.getByTestId('zoom-in').click();
+    await page.getByTestId('zoom-in').click();
+    const canvasBox = await page.getByTestId('plot-canvas').boundingBox();
+    if (!canvasBox) throw new Error('The workspace canvas was not found for the zoom/pan capture.');
+    const panStartX = canvasBox.x + canvasBox.width - 90;
+    const panStartY = canvasBox.y + canvasBox.height - 90;
+    await page.mouse.move(panStartX, panStartY);
+    await page.mouse.down();
+    await page.mouse.move(panStartX - 52, panStartY - 42, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    await shot(6, 'zoom-pan', { fullPage: true });
+    await page.getByTestId('zoom-reset').click();
     await page.waitForTimeout(100);
+
+    // 07 — Side-by-side comparison of the finished current layout and Option A.
+    const optionARow = page.locator('.layout-row', { hasText: 'Option A' });
+    await optionARow.getByRole('button', { name: /Compare Option A/ }).click();
+    await page.getByTestId('compare-dialog').waitFor();
+    await page.getByTestId('compare-deltas').waitFor();
+    await page.waitForTimeout(200);
+    await shot(7, 'compare');
+    await page.getByTestId('compare-close').click();
+    await page.waitForTimeout(100);
+
+    // 08 — Local share dialog with the PNG preview and privacy-safe summary.
+    await page.getByTestId('share-layout').click();
+    await page.getByTestId('share-preview-image').waitFor({ timeout: 30_000 });
+    await page.waitForFunction(() => {
+      const image = document.querySelector('[data-testid="share-preview-image"]');
+      return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0;
+    });
+    await page.waitForTimeout(150);
+    await shot(8, 'share');
+    await page.getByTestId('share-close').click();
+    await page.waitForTimeout(100);
+
+    // 10 — Flat export (downloaded before the perspective capture, keeping the
+    // numbered story in view order).
     const flatDownloadPromise = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('download-image').click();
     const flatDownload = await flatDownloadPromise;
-    const flatExportName = fileName(7, 'export-sheet');
+    const flatExportName = fileName(10, 'export-sheet');
     await flatDownload.saveAs(path.join(OUT_DIR, flatExportName));
     written.push(flatExportName);
     console.log(`exported  ${flatExportName}  (suggested: ${flatDownload.suggestedFilename()})`);
 
-    // 06 — Perspective illustration view (not to scale).
+    // 09 — Perspective illustration view (not to scale).
     await page.getByRole('button', { name: 'Perspective' }).click();
     await page.waitForTimeout(300);
-    await shot(6, 'perspective', { fullPage: true });
+    await shot(9, 'perspective', { fullPage: true });
 
-    // 08 — Perspective export, with the illustration note baked in.
+    // 11 — Perspective export, with the illustration note baked in.
     const perspectiveDownloadPromise = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('download-image').click();
     const perspectiveDownload = await perspectiveDownloadPromise;
-    const perspectiveExportName = fileName(8, 'export-perspective');
+    const perspectiveExportName = fileName(11, 'export-perspective');
     await perspectiveDownload.saveAs(path.join(OUT_DIR, perspectiveExportName));
     written.push(perspectiveExportName);
     console.log(

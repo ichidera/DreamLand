@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { polygonCentroid } from '../domain/geometry/polygon';
 import { uid } from '../domain/shared/ids';
 import { createEmptyDraft, evaluateSurveyDraft, type SurveyDraft } from '../domain/survey/draft';
 import type { DemoSurvey } from '../domain/survey/demo-surveys';
-import { computeFit } from '../domain/vision/fit';
 import {
   applyItemPatch,
   createItem,
@@ -13,7 +12,6 @@ import {
   type VisionItem,
   type VisionItemPatch,
 } from '../domain/vision/types';
-import { downloadPlotImage } from '../features/export/export-image';
 import type { PlotViewMode } from '../features/plot-view/projection/project';
 import {
   deleteLayoutRecord,
@@ -24,8 +22,21 @@ import {
   type SavedLayout,
 } from '../features/layouts/layout-storage';
 import { SurveyEntryScreen } from '../features/survey-entry/SurveyEntryScreen';
-import { WorkspaceScreen } from '../features/workspace/WorkspaceScreen';
 import { AppHeader, type AppStep } from './AppHeader';
+
+// The workspace (plot scene, fit checks and polygon clipping) is only needed
+// after the owner opens it. Photo import is lazily loaded by the entry screen.
+const WorkspaceScreen = lazy(() =>
+  import('../features/workspace/WorkspaceScreen').then((module) => ({
+    default: module.WorkspaceScreen,
+  })),
+);
+
+const CompareDialog = lazy(() =>
+  import('../features/compare/CompareDialog').then((module) => ({
+    default: module.CompareDialog,
+  })),
+);
 
 /** Offset between items dropped at the same spot so they don't hide each other. */
 const CASCADE_STEP_M = 1.6;
@@ -46,10 +57,11 @@ export default function App() {
   const [viewMode, setViewMode] = useState<PlotViewMode>('flat');
   const [importFlags, setImportFlags] = useState<string[]>([]);
   const [layouts, setLayouts] = useState<SavedLayout[]>(() => listSavedLayouts());
+  const [compareId, setCompareId] = useState<string | null>(null);
 
   const evaluation = useMemo(() => evaluateSurveyDraft(draft), [draft]);
   const geometry = evaluation.geometry;
-  const fit = useMemo(() => (geometry ? computeFit(geometry, items) : null), [geometry, items]);
+  const compareLayout = compareId ? layouts.find((layout) => layout.id === compareId) ?? null : null;
 
   useEffect(() => {
     writeWorkingState({ draft, items });
@@ -94,7 +106,13 @@ export default function App() {
 
   const handleDeleteLayout = (id: string) => {
     deleteLayoutRecord(id);
+    if (compareId === id) setCompareId(null);
     refreshLayouts();
+  };
+
+  const handleCompareSaved = (layout: SavedLayout) => {
+    if (!geometry) return;
+    setCompareId(layout.id);
   };
 
   const handleSaveLayout = (name: string): boolean => {
@@ -145,50 +163,42 @@ export default function App() {
     if (selectedId === id) setSelectedId(null);
   };
 
-  const handleDownloadImage = () => {
-    if (!geometry || !fit) return;
-    void downloadPlotImage({
-      plotName: draft.plotName.trim() || 'My plot',
-      geometry,
-      items,
-      fit,
-      unit: draft.unit,
-      viewMode,
-    }).catch((error: unknown) => {
-      console.error(error);
-      window.alert('Sorry — the image could not be created in this browser.');
-    });
-  };
-
-  const showWorkspace = screen === 'workspace' && geometry !== null && fit !== null;
+  const showWorkspace = screen === 'workspace' && geometry !== null;
 
   return (
     <div className="app">
       <AppHeader step={showWorkspace ? 'workspace' : 'entry'} />
       {showWorkspace ? (
-        <WorkspaceScreen
-          draft={draft}
-          geometry={geometry}
-          unit={draft.unit}
-          items={items}
-          fit={fit}
-          selectedId={selectedId}
-          viewMode={viewMode}
-          layouts={layouts}
-          onViewModeChange={setViewMode}
-          onRenamePlot={(plotName) => setDraft((previous) => ({ ...previous, plotName }))}
-          onBack={() => setScreen('entry')}
-          onSelect={setSelectedId}
-          onAddItem={handleAddItem}
-          onUpdateItem={handleUpdateItem}
-          onDuplicateItem={handleDuplicateItem}
-          onRemoveItem={handleRemoveItem}
-          onMoveItem={handleMoveItem}
-          onSaveLayout={handleSaveLayout}
-          onOpenLayout={handleOpenLayout}
-          onDeleteLayout={handleDeleteLayout}
-          onDownloadImage={handleDownloadImage}
-        />
+        <Suspense
+          fallback={
+            <div className="app-loading" role="status" aria-live="polite">
+              Opening the workspace…
+            </div>
+          }
+        >
+          <WorkspaceScreen
+            draft={draft}
+            geometry={geometry}
+            unit={draft.unit}
+            items={items}
+            selectedId={selectedId}
+            viewMode={viewMode}
+            layouts={layouts}
+            onViewModeChange={setViewMode}
+            onRenamePlot={(plotName) => setDraft((previous) => ({ ...previous, plotName }))}
+            onBack={() => setScreen('entry')}
+            onSelect={setSelectedId}
+            onAddItem={handleAddItem}
+            onUpdateItem={handleUpdateItem}
+            onDuplicateItem={handleDuplicateItem}
+            onRemoveItem={handleRemoveItem}
+            onMoveItem={handleMoveItem}
+            onSaveLayout={handleSaveLayout}
+            onOpenLayout={handleOpenLayout}
+            onCompareSaved={handleCompareSaved}
+            onDeleteLayout={handleDeleteLayout}
+          />
+        </Suspense>
       ) : (
         <SurveyEntryScreen
           draft={draft}
@@ -200,6 +210,7 @@ export default function App() {
           onReset={handleReset}
           onOpenWorkspace={handleOpenWorkspace}
           onOpenLayout={handleOpenLayout}
+          onCompareSaved={handleCompareSaved}
           onDeleteLayout={handleDeleteLayout}
           onImportApply={handleImportApply}
           onDismissImportFlags={() => setImportFlags([])}
@@ -209,6 +220,26 @@ export default function App() {
         <span>DreamLand · your layouts live in this browser only</span>
         <span>Not a substitute for a licensed surveyor</span>
       </footer>
+      {compareId && compareLayout && geometry && (
+        <Suspense
+          fallback={
+            <div className="modal-overlay" role="status" aria-live="polite">
+              <p className="modal-loading">Opening comparison…</p>
+            </div>
+          }
+        >
+          <CompareDialog
+            currentPlotName={draft.plotName.trim() || 'Current draft'}
+            currentGeometry={geometry}
+            currentItems={items}
+            unit={draft.unit}
+            layouts={layouts}
+            savedLayout={compareLayout}
+            onSelectLayout={setCompareId}
+            onClose={() => setCompareId(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

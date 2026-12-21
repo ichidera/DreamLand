@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import type { SurveyDraft } from '../../domain/survey/draft';
 import type { PlotGeometry } from '../../domain/survey/traverse';
 import { formatArea, type LengthUnit } from '../../domain/units/units';
-import type { FitSummary } from '../../domain/vision/fit';
+import { computeFit } from '../../domain/vision/fit';
 import type { ItemKind, VisionItem, VisionItemPatch } from '../../domain/vision/types';
 import { Notice } from '../../ui/Notice';
 import { SegmentedControl } from '../../ui/SegmentedControl';
@@ -19,12 +19,16 @@ const VIEW_MODE_OPTIONS = [
   { value: 'perspective' as const, label: 'Perspective' },
 ];
 
+// Sharing renders the PNG sheet only after the owner asks for it.
+const ShareDialog = lazy(() =>
+  import('../share/ShareDialog').then((module) => ({ default: module.ShareDialog })),
+);
+
 export interface WorkspaceScreenProps {
   draft: SurveyDraft;
   geometry: PlotGeometry;
   unit: LengthUnit;
   items: VisionItem[];
-  fit: FitSummary;
   selectedId: string | null;
   viewMode: PlotViewMode;
   layouts: SavedLayout[];
@@ -39,8 +43,8 @@ export interface WorkspaceScreenProps {
   onMoveItem: (id: string, x: number, y: number) => void;
   onSaveLayout: (name: string) => boolean;
   onOpenLayout: (layout: SavedLayout) => void;
+  onCompareSaved: (layout: SavedLayout) => void;
   onDeleteLayout: (id: string) => void;
-  onDownloadImage: () => void;
 }
 
 export function WorkspaceScreen({
@@ -48,7 +52,6 @@ export function WorkspaceScreen({
   geometry,
   unit,
   items,
-  fit,
   selectedId,
   viewMode,
   layouts,
@@ -63,11 +66,31 @@ export function WorkspaceScreen({
   onMoveItem,
   onSaveLayout,
   onOpenLayout,
+  onCompareSaved,
   onDeleteLayout,
-  onDownloadImage,
 }: WorkspaceScreenProps) {
   const [showEdgeLabels, setShowEdgeLabels] = useState(true);
+  const [shareOpen, setShareOpen] = useState(false);
+  const fit = useMemo(() => computeFit(geometry, items), [geometry, items]);
   const selectedItem = selectedId ? items.find((item) => item.id === selectedId) ?? null : null;
+
+  const handleDownloadImage = () => {
+    void import('../export/export-image')
+      .then(({ downloadPlotImage }) =>
+        downloadPlotImage({
+          plotName: draft.plotName.trim() || 'My plot',
+          geometry,
+          items,
+          fit,
+          unit,
+          viewMode,
+        }),
+      )
+      .catch((error: unknown) => {
+        console.error(error);
+        window.alert('Sorry — the image could not be created in this browser.');
+      });
+  };
   const isPerspective = viewMode === 'perspective';
 
   return (
@@ -95,7 +118,15 @@ export function WorkspaceScreen({
             {formatArea(geometry.areaM2, unit)}
           </span>
           <span className="meta-chip">{unit === 'ft' ? 'Feet' : 'Metres'}</span>
-          <button type="button" className="btn ghost" onClick={onDownloadImage} data-testid="download-image">
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => setShareOpen(true)}
+            data-testid="share-layout"
+          >
+            Share
+          </button>
+          <button type="button" className="btn ghost" onClick={handleDownloadImage} data-testid="download-image">
             Download image
           </button>
         </div>
@@ -110,6 +141,7 @@ export function WorkspaceScreen({
               layouts={layouts}
               onSave={onSaveLayout}
               onOpen={onOpenLayout}
+              onCompare={onCompareSaved}
               onDelete={onDeleteLayout}
             />
           </div>
@@ -119,8 +151,8 @@ export function WorkspaceScreen({
           <div className="canvas-toolbar">
             <p className="canvas-hint">
               {isPerspective
-                ? 'Perspective is an illustration · drag items along the ground · switch to Flat to resize and read distances'
-                : 'Click a block to add it · drag to move · drag the corner handles to resize · click the plot to deselect'}
+                ? 'Perspective is an illustration · drag items along the ground · scroll or pinch to zoom · drag empty space to pan'
+                : 'Drag items to move · corner handles resize · scroll or pinch to zoom · drag empty space to pan'}
             </p>
             <div className="canvas-controls">
               <div data-testid="view-mode-toggle">
@@ -158,6 +190,7 @@ export function WorkspaceScreen({
               onMoveItem={onMoveItem}
               onUpdateItem={onUpdateItem}
               padding={70}
+              zoomable
             />
           </div>
           <Notice />
@@ -181,6 +214,26 @@ export function WorkspaceScreen({
           </div>
         </aside>
       </div>
+
+      {shareOpen && (
+        <Suspense
+          fallback={
+            <div className="modal-overlay" role="status" aria-live="polite">
+              <p className="modal-loading">Preparing the local share dialog…</p>
+            </div>
+          }
+        >
+          <ShareDialog
+            plotName={draft.plotName}
+            geometry={geometry}
+            items={items}
+            fit={fit}
+            unit={unit}
+            viewMode={viewMode}
+            onClose={() => setShareOpen(false)}
+          />
+        </Suspense>
+      )}
     </main>
   );
 }

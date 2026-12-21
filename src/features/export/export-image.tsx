@@ -35,8 +35,24 @@ export interface ExportInput {
   viewMode?: PlotViewMode;
 }
 
-/** Render the export sheet and download it as a PNG (no server involved). */
-export async function downloadPlotImage(input: ExportInput): Promise<void> {
+export function exportFileName(plotName: string): string {
+  return `${slugify(plotName)}-dreamland.png`;
+}
+
+/** Trigger a browser download for an already-created local blob. */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const downloadUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = downloadUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+}
+
+/** Render the export sheet and return it as a PNG blob (no server involved). */
+export async function renderPlotPng(input: ExportInput): Promise<Blob> {
   const dateLabel = new Date().toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
@@ -57,16 +73,14 @@ export async function downloadPlotImage(input: ExportInput): Promise<void> {
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!pngBlob) throw new Error('Could not encode the image.');
-
-    const downloadUrl = URL.createObjectURL(pngBlob);
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = `${slugify(input.plotName)}-dreamland.png`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    return pngBlob;
   } finally {
     URL.revokeObjectURL(svgUrl);
   }
+}
+
+/** Render the export sheet and download it as a PNG (no server involved). */
+export async function downloadPlotImage(input: ExportInput): Promise<void> {
+  const pngBlob = await renderPlotPng(input);
+  downloadBlob(pngBlob, exportFileName(input.plotName));
 }

@@ -65,6 +65,35 @@ function assetUrl(path: string): string {
   return `${normalizedBase}${path.replace(/^\//, '')}`;
 }
 
+const REQUIRED_OCR_ASSETS = [
+  'ocr/worker.min.js',
+  'ocr/lang/eng.traineddata.gz',
+  'ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js',
+  'ocr/core/tesseract-core-simd-lstm.wasm.js',
+  'ocr/core/tesseract-core-lstm.wasm.js',
+] as const;
+
+/**
+ * Fail with setup instructions instead of a vague OCR error when the gitignored
+ * public/ocr files were not generated. Only local same-origin HEAD checks run.
+ */
+async function assertOcrAssetsAvailable(): Promise<void> {
+  const checks = await Promise.all(
+    REQUIRED_OCR_ASSETS.map(async (path) => {
+      try {
+        const response = await fetch(assetUrl(path), { method: 'HEAD', cache: 'no-store' });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    }),
+  );
+  if (checks.every(Boolean)) return;
+  throw new Error(
+    'Local photo-reader files are missing. Run `npm run postinstall` (or `node scripts/vendor-ocr-assets.mjs`), then reload this page. Nothing was uploaded.',
+  );
+}
+
 function createCanvas(width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width));
@@ -351,6 +380,9 @@ export async function readPlanFromBitmap(
   enhanceContrast(base);
 
   onProgress?.({ phase: 'engine', message: 'Starting the on-device reader…', progress: 0 });
+  throwIfAborted(signal);
+
+  await assertOcrAssetsAvailable();
   throwIfAborted(signal);
 
   let TesseractModule: typeof import('tesseract.js');
