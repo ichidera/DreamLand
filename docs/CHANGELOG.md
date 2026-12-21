@@ -9,8 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- After a missed crop, photo import now explains when the crop or photo resolution is likely too small and suggests zooming in or retaking the photo (`cropLikelyTooSmall` helper, with named 16 px crop-side and 1024 px photo long-edge thresholds).
-- Privacy-safe follow-up evaluation in [`docs/OCR-EVALUATION.md`](OCR-EVALUATION.md): 41 of 48 empty crops were small or low-resolution, 7 were rotated/overlapping labels, and none were stamp-covered; only 3 of 76 failures were near-misses, so closure-based correction suggestions were not added.
+- After a missed crop, photo import explains when the crop or photo resolution is likely too small and suggests zooming in or retaking the photo (`cropLikelyTooSmall` / `isLowResolutionPhoto` helpers, with named 16 px crop-side and 1024 px photo long-edge thresholds).
+- Photo import now warns as soon as a loaded photo has a long edge of 1024 px or less (“This photo is quite small… try a larger photo”), before the owner starts drawing. The empty state lists capture tips: hold the phone flat above the plan, use even light, fill the frame, and photograph the plan in sections so the numbers are large.
+- The photo stage has 90° rotate-left / rotate-right controls; **Reset** restores zoom, pan and rotation. Boxes drawn in a rotated view map back to source coordinates before OCR and candidate overlays map into the rotated view.
+- Single-value crop normalisation now tolerates a minutes prime read as a double quote before seconds, a minutes prime read as a degree sign, and a letter `o`/`O` where a degree sign belongs. This recovered two delimiter-swap bearings on the same evaluation set (5→7/47 complete bearings; 33 exact values; noise 28→26) without changing blanks, distances or areas.
+- Privacy-safe evaluation in [`docs/OCR-EVALUATION.md`](OCR-EVALUATION.md): 41 of 48 empty crops were small or low-resolution, 7 were rotated/overlapping labels, and none were stamp-covered. The far/unparsed bucket is now split into parseable wrong numbers and unparseable/wrong-kind outputs (bearings 10 = 4 + 6; distances 8 = 6 + 2; areas 2 = 2 + 0); none of the 8 unparseable outputs was a safely recoverable symbol swap. After correcting a local near-miss parser bug, 6 of 74 failed readings are near-misses (4 bearings, 2 distances), so closure-based correction suggestions were not added. No owner timing study was run; import stays **experimental**.
+
+### Changed
+
+- Rotated photo views are fitted to the viewport without upscaling small images; nearest-point/tap boxes and drag boxes use display orientation then convert to source coordinates. The existing experimental label, local-only operation, owner confirmation and boundary notice are unchanged.
+- Unit tests extended to **16 files / 162 tests** (photo-resolution helper, quarter-turn rotation and box mapping, fitted rotated sizing, tolerant crop delimiter parsing).
 
 ### Planned
 

@@ -4,7 +4,7 @@ This report records how accurately DreamLand's on-device photo reader extracts p
 
 > Photo import is **experimental** and proposes readings only. Every reading still has to be assigned and checked by the owner, and boundaries remain for visualization only — confirm them with a licensed surveyor.
 
-## Current crop reader (v0.4.0, experimental)
+## Current crop reader (v0.4.0 + follow-up, experimental)
 
 The primary photo-import path now asks the owner to draw a small box around one value (or tap one), reads only that crop locally, and keeps the plan beside the assignment table. A warm Tesseract worker is reused across boxes in one import session.
 
@@ -13,17 +13,17 @@ The primary photo-import path now asks the owner to draw a small box around one 
 | Measure | Earlier whole-page baseline | Owner-selected crop reader |
 | --- | ---: | ---: |
 | Distances | 7 / 47 (15%) | **15 / 47 (31.9%)** |
-| Complete bearings | 0 / 47 (0%) | **5 / 47 (10.6%)** |
+| Complete bearings | 0 / 47 (0%) | **7 / 47 (14.9%)** |
 | Stated areas | 2 / 13 (15%) | **11 / 13 (84.6%)** |
-| Exact values matched | 9 | **31** |
+| Exact values matched | 9 | **33** |
 | Candidates produced | 49 | 59 |
-| Extra / unmatched candidates (noise) | 40 | 28 |
+| Extra / unmatched candidates (noise) | 40 | 26 |
 | Boxes that returned no candidate | — | 48 / 107 |
-| Runtime on the eight evaluated plans | 240 s | **130.3 s** (107 boxes, one reused local worker) |
+| Runtime on the eight evaluated plans | 240 s | **79.0 s** latest run (130.3 s earlier; 107 boxes, one reused local worker) |
 
-The crop reader is a clear improvement, especially for stated areas, but it is still experimental: fewer than a third of distances and about one in ten complete bearings were read exactly. Of the 59 crop candidates, 10 were given a different candidate kind from the box being read (for example a numeric value proposed as an area or bearing), so the owner still has to confirm the kind as well as the value.
+The crop reader is a clear improvement, especially for stated areas, but it is still experimental: fewer than a third of distances and about one in seven complete bearings were read exactly. Of the 59 crop candidates, 10 were given a different candidate kind from the box being read (for example a numeric value proposed as an area or bearing), so the owner still has to confirm the kind as well as the value.
 
-**Per-box speed:** 107 boxes in one browser session with the worker kept warm took 130.3 s total (about 1.2 s per box on average; median 0.99 s, 90th percentile 1.9 s). The first box in a session also pays the local engine startup cost.
+**Per-box speed:** 107 boxes in one browser session with the worker kept warm took 79.0 s in the latest run (about 0.73 s per box on average; median 0.55 s, 90th percentile 1.13 s). An earlier run of the same boxes took 130.3 s (about 1.2 s per box; median 0.99 s, 90th percentile 1.9 s), so machine load matters; the first box in a session also pays the local engine startup cost.
 
 ### What was tested — crop ablations
 
@@ -37,7 +37,9 @@ Each change was evaluated separately and then combined on the same eight plans, 
 | Baseline + restricted character whitelist | 2 / 47 (4.3%) | 0 / 47 (0%) | 5 / 13 (38.5%) |
 | Baseline + single-line mode | 2 / 47 (4.3%) | 0 / 47 (0%) | 8 / 13 (61.5%) |
 | All four features combined | 15 / 47 (31.9%) | 4 / 47 (8.5%) | 7 / 13 (53.8%) |
-| **Adopted default: upscaling + rotations** | **15 / 47 (31.9%)** | **5 / 47 (10.6%)** | **11 / 13 (84.6%)** |
+| **Adopted default: upscaling + rotations** | **15 / 47 (31.9%)** | **7 / 47 (14.9%)** | **11 / 13 (84.6%)** |
+
+The adopted-default row includes two bearings recovered by the follow-up tolerant delimiter normalisation described below; the other rows come from the earlier ablation run. A separate column or re-run of every ablation with tolerant parsing has not been done, so treat those rows as relative feature comparisons.
 
 The restricted character set (`digits`, `.`, `°`, `'`, `"`, `N S E W`) and single-line mode did not earn their place as defaults: combined with upscaling and rotations they lost punctuation and area-unit context on small, low-contrast labels, and on their own they did not improve distance recall. They remain available as experiment options in the pure crop strategy, but the default uses upscaling plus rotation attempts with sparse-text mode. Stretch-contrast preprocessing was also removed from crop preparation after it amplified paper stripes on low-resolution crops.
 
@@ -56,7 +58,7 @@ The restricted character set (`digits`, `.`, `°`, `'`, `"`, `N S E W`) and sing
 - **Low-resolution copies:** blurred labels still produce blank or partial readings; clean, large print works best.
 - **Small sample:** 47 distances, 47 bearings and 13 areas on eight plans is a reality check, not a benchmark. The earlier 15% distance result in particular was only a “clearly not good” signal; the crop result is better but still experimental. The test set should keep growing before any model training is considered.
 
-### Blank crops, near-misses and owner timing (v0.4.0 follow-up)
+### Owner guidance, rotation, near-misses and far/unparsed split (v0.4.0 follow-up)
 
 **Why 48 boxes returned no candidate.** Local review of the 48 empty crops sorted them by the main actionable cause:
 
@@ -66,17 +68,33 @@ The restricted character set (`digits`, `.`, `°`, `'`, `"`, `N S E W`) and sing
 | Rotated, diagonal or overlapping label | 7 / 48 | Higher-resolution crops where angle, split labels or linework defeated the 30° rotation passes. |
 | Covered by a stamp | 0 / 48 | None observed in the empty crops. |
 
-Most empty crops were therefore a resolution problem rather than a missing OCR trick. When a crop returns nothing and meets either source-size threshold, the import dialog now says: “This crop is too small to read reliably. Zoom in or retake the photo so the number is larger — or type the value in the form instead.” Many successful crops also meet those thresholds (51 of the 59 non-empty crops), so the hint is shown only after a miss and never suppresses a reading that worked.
+Most empty crops were therefore a resolution problem rather than a missing OCR trick. When a crop returns nothing and meets either source-size threshold, the import dialog says: “This crop is too small to read reliably. Zoom in or retake the photo so the number is larger — or type the value in the form instead.” Many successful crops also meet those thresholds (51 of the 59 non-empty crops), so the hint is shown only after a miss and never suppresses a reading that worked.
 
-**Near-misses.** “Exact” still means an exact value match; bearings require the full degrees, minutes and seconds. Counting softer near-misses among the candidates that were produced:
+Because 20 of the 48 blanks came from photos with a long edge of 1024 px or less, the dialog now also checks the image dimensions as soon as a photo loads. If the long edge is at most 1024 px it warns before the owner starts drawing: “This photo is quite small (width × height px). Numbers may be hard to read, so try a larger photo.” The empty state lists four short capture tips: hold the phone flat above the plan, use even light, fill the frame, and photograph the plan in sections so the numbers are large. The warning is advisory only and never blocks reading.
+
+**Photo rotation.** The photo stage has 90° rotate-left and rotate-right controls; **Reset** restores zoom, pan and rotation. Boxes drawn in a rotated view are mapped back to source coordinates before OCR, and candidate overlays are mapped into the rotated view. This helps sideways photos and lets the owner orient the plan upright for reading. It is not a free-angle deskew: the 7 diagonal or overlapping blank crops are still limited by arbitrary label angles, split text and linework, and were not re-evaluated with the rotation control.
+
+**Tolerant crop parsing.** Two complete-bearing misses were caused only by delimiter swaps in otherwise complete text: a minutes prime read as a double quote before seconds, or as a degree sign. Single-value crop normalisation now tolerates those swaps and a letter `o`/`O` where a degree sign belongs. On the same 107 boxes this lifted complete bearings from 5/47 to 7/47 and exact values from 31 to 33. Blank count (48), distance and area exact counts (15/47 and 11/13), candidate count (59) and kind mismatches (10) were unchanged. A decimal bearing whose degree sign was read as a double quote was left alone: treating decimal-plus-quote as a bearing would reclassify correct distance readings that also end in a quote marker, so that case remains a near-miss.
+
+**Near-misses.** “Exact” still means an exact value match; bearings require the full degrees, minutes and seconds. Counting softer near-misses among the candidates that were produced, after the delimiter fix:
 
 | Kind | Expected | Candidate produced | Exact | Near-miss (non-exact) | Far / unparsed | Blank |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Bearings | 47 | 21 | 5 | **1** (one character off; none within 1°) | 15 | 26 |
+| Bearings | 47 | 21 | 7 | **4** (3 within 1°; 1 one character off) | 10 | 26 |
 | Distances | 47 | 25 | 15 | **2** (within 1%; 1 within 0.1) | 8 | 22 |
 | Stated areas | 13 | 13 | 11 | **0** | 2 | 0 |
 
-Only 3 of the 76 failed readings were near-misses. The one one-character bearing error was not within a degree: a single wrong digit in a bearing changes direction by much more than 1°. Because near-misses are not the bulk of failures, closure-based correction suggestions were not added; at this rate they would target at most 3 cases and risk steering owners toward false fixes. Revisit that idea if a larger test set shows more near-misses.
+This corrects the earlier follow-up table: the local near-miss script parsed whole-circle bearings that included minutes incorrectly, which overstated bearing far/unparsed as 15 and hid five within-1° near-misses; two of those five are now exact after the delimiter fix. Distance and area counts were unaffected. After fixing the script, 6 of the 74 failed readings are near-misses (4 bearings and 2 distances). Closure-based correction suggestions were not added: targeting six cases still risks steering owners toward false fixes, and near-misses remain a small share of failures. Revisit that idea if a larger test set shows more near-misses.
+
+**Far/unparsed split.** The far/unparsed bucket mixes recognisable wrong numbers with outputs that are unparseable for the box's expected kind:
+
+| Kind | Far / unparsed | Parseable wrong number | Unparseable / wrong-kind output |
+| --- | ---: | ---: | ---: |
+| Bearings | 10 | 4 | 6 |
+| Distances | 8 | 6 | 2 |
+| Stated areas | 2 | 2 | 0 |
+
+The 12 parseable wrong values (4 bearings, 6 distances, 2 areas) are valid readings that are far from the printed value — missing digits, shifted decimals or wrong leading digits. Only better recognition fixes them, so they show what a trained model would have to beat. The 8 unparseable or wrong-kind outputs (6 bearings and 2 distances) were not simple degree-symbol swaps: they were fragments or nearby numbers proposed as the wrong candidate kind, usually a distance-like fragment in a bearing box, with missing digits and no safe parser-only recovery. The two distance cases were bearing-form fragments without the missing distance digits. So none of the 8 unparseable outputs could be recovered safely by tolerant parsing; the two actual recoveries came from delimiter swaps in otherwise complete bearings, as described above. Exact match stays the headline metric either way; no fuzzy scoring was added.
 
 **Owner timing.** The import-versus-typing timing comparison with real owners has not been run yet. No owner speed result is claimed, and photo import remains labelled **experimental**.
 

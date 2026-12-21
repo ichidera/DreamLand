@@ -4,8 +4,12 @@ import {
   MAX_IMPORT_ZOOM,
   MIN_IMPORT_ZOOM,
   clampImportZoom,
+  displayBoxToSourceBox,
+  fitImportImageSize,
   panImportView,
+  rotateImportRotation,
   selectionBoxFromPoints,
+  sourceBoxToDisplayBox,
   tapSelectionBox,
   zoomImportViewAt,
 } from './import-view';
@@ -67,5 +71,44 @@ describe('import photo view', () => {
     expect(corner.y0).toBe(0);
     expect(corner.x1).toBeLessThanOrEqual(0.24);
     expect(corner.y1).toBeLessThanOrEqual(0.08);
+  });
+
+  it('rotates the photo view in quarter turns', () => {
+    expect(rotateImportRotation(0, 'right')).toBe(90);
+    expect(rotateImportRotation(90, 'right')).toBe(180);
+    expect(rotateImportRotation(0, 'left')).toBe(270);
+    expect(rotateImportRotation(270, 'left')).toBe(180);
+  });
+
+  it('maps boxes between source and rotated display coordinates', () => {
+    const source = { x0: 0.1, y0: 0.2, x1: 0.3, y1: 0.6 };
+    const display90 = sourceBoxToDisplayBox(source, 90);
+    expect(display90.x0).toBeCloseTo(0.4);
+    expect(display90.y0).toBeCloseTo(0.1);
+    expect(display90.x1).toBeCloseTo(0.8);
+    expect(display90.y1).toBeCloseTo(0.3);
+    const roundTrip = displayBoxToSourceBox(display90, 90);
+    expect(roundTrip.x0).toBeCloseTo(source.x0);
+    expect(roundTrip.y0).toBeCloseTo(source.y0);
+    expect(roundTrip.x1).toBeCloseTo(source.x1);
+    expect(roundTrip.y1).toBeCloseTo(source.y1);
+
+    const display270 = sourceBoxToDisplayBox(source, 270);
+    expect(display270.x0).toBeCloseTo(0.2);
+    expect(display270.y0).toBeCloseTo(0.7);
+    expect(display270.x1).toBeCloseTo(0.6);
+    expect(display270.y1).toBeCloseTo(0.9);
+    const roundTrip270 = displayBoxToSourceBox(display270, 270);
+    expect(roundTrip270.x0).toBeCloseTo(source.x0);
+    expect(roundTrip270.y0).toBeCloseTo(source.y0);
+    expect(roundTrip270.x1).toBeCloseTo(source.x1);
+    expect(roundTrip270.y1).toBeCloseTo(source.y1);
+  });
+
+  it('fits the rotated image inside the viewport without upscaling', () => {
+    expect(fitImportImageSize(1600, 1200, 800, 600, 0)).toEqual({ width: 800, height: 600 });
+    expect(fitImportImageSize(1600, 1200, 800, 700, 90)).toEqual({ width: 525, height: 700 });
+    expect(fitImportImageSize(400, 300, 800, 600, 90)).toEqual({ width: 300, height: 400 });
+    expect(fitImportImageSize(0, 300, 800, 600, 0)).toEqual({ width: 0, height: 0 });
   });
 });

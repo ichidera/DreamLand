@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { uid } from '../../domain/shared/ids';
 import type { SurveyDraft } from '../../domain/survey/draft';
 import type { NormalizedBox, ReadingCandidate } from '../../domain/survey/import/candidates';
-import { cropLikelyTooSmall } from '../../domain/survey/import/crop';
+import { cropLikelyTooSmall, isLowResolutionPhoto } from '../../domain/survey/import/crop';
 import type { SurveyReading } from '../../domain/survey/import/reading';
 import { readingToDraft } from '../../domain/survey/import/reading-to-draft';
 import { cornerLabel } from '../../domain/survey/labels';
@@ -75,6 +75,7 @@ function makeAssignmentMap(
 
 export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
   const [fileName, setFileName] = useState('');
   const [plotName, setPlotName] = useState('');
   const [status, setStatus] = useState<ImportReadStatus>('idle');
@@ -167,6 +168,10 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     () => new Map(candidates.map((candidate) => [candidate.id, candidate])),
     [candidates],
   );
+  const handleImageSize = useCallback((size: { width: number; height: number }) => {
+    setImageSize(size);
+  }, []);
+  const lowResolutionPhoto = imageSize ? isLowResolutionPhoto(imageSize.width, imageSize.height) : false;
   const assignmentByTarget = useMemo(
     () => makeAssignmentMap(assignments, candidateById),
     [assignments, candidateById],
@@ -427,6 +432,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     imageUrlRef.current = url;
     fileRef.current = file;
     setImageUrl(url);
+    setImageSize(null);
     setFileName(file.name);
     setPlotName(defaultPlotName(file.name));
     setRows(createInitialRows());
@@ -770,6 +776,16 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                     {readError}
                   </p>
                 )}
+                {lowResolutionPhoto && imageSize && (
+                  <p
+                    className="import-info import-resolution-warning"
+                    role="status"
+                    data-testid="import-resolution-warning"
+                  >
+                    This photo is quite small ({imageSize.width} × {imageSize.height} px). Numbers may be hard to read, so try
+                    a larger photo.
+                  </p>
+                )}
                 {infoMessage && status !== 'reading' && (
                   <p className="import-info" role="status" data-testid="import-info">
                     {infoMessage}
@@ -790,6 +806,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                   onReadCrop={(box) => {
                     void runCropRead(box);
                   }}
+                  onImageSize={handleImageSize}
                 />
 
                 {candidates.length > 0 && (
@@ -908,10 +925,17 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                     for typed measurements.
                   </li>
                 </ol>
+                <h3>Capture tips</h3>
+                <ul>
+                  <li>Hold the phone flat above the plan.</li>
+                  <li>Use even light and avoid glare or shadows.</li>
+                  <li>Fill the frame with the plan.</li>
+                  <li>Or photograph the plan in sections so the numbers are large.</li>
+                </ul>
                 <h3>What to expect</h3>
                 <p>
                   Photo import is <strong>experimental</strong> and not a dependable time-saver yet. On eight real plans,
-                  the owner-selected crop reader read 15/47 distances, 5/47 complete bearings and 11/13 stated areas
+                  the owner-selected crop reader read 15/47 distances, 7/47 complete bearings and 11/13 stated areas
                   exactly, so check every value. Clean, large print works best; handwriting, stamps, folds, split labels
                   and tilted photos may read poorly. Every number can be corrected, and you can always type the
                   measurements instead.

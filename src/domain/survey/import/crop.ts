@@ -96,12 +96,22 @@ export function normalizedBoxArea(box: NormalizedBox): number {
   return (clamped.x1 - clamped.x0) * (clamped.y1 - clamped.y0);
 }
 
-/** Recover a decimal point that low-resolution OCR turned into a space. */
+/** Normalise single-value crop OCR: tolerate common bearing delimiter swaps and recover split decimals. */
 export function normalizeCropOcrText(text: string): string {
-  return text.replace(
-    /(\d)\s+(\d{1,2})(?=\s*(?:m|met(?:re|er)s?|ft|feet|foot|['′’]|$))/gi,
-    '$1.$2',
-  );
+  return text
+    // Crop-only OCR tolerances for single-value labels. A letter o/O where a
+    // degree sign belongs, minutes misread as a double quote before seconds,
+    // and a minutes prime misread as a degree sign.
+    .replace(/(\d)\s*[oO](?=\s*(?:\d|[NSEW]\b|$))/gi, '$1°')
+    .replace(
+      /(\d{1,3})\s*°\s*(\d{1,2})\s*["″”]\s*(\d{1,2}(?:\.\d+)?)\s*["″”]/g,
+      `$1°$2'$3"`,
+    )
+    .replace(/(\d{1,3})\s*°\s*(\d{1,2})\s*°(?=\s*(?:[NSEW]\b|$))/gi, `$1°$2'`)
+    .replace(
+      /(\d)\s+(\d{1,2})(?=\s*(?:m|met(?:re|er)s?|ft|feet|foot|['′’]|$))/gi,
+      '$1.$2',
+    );
 }
 
 /** Parse one OCR pass as a single line and return the strongest value it contains. */
@@ -183,6 +193,11 @@ export function isUsableCropBox(box: NormalizedBox): boolean {
 export const MIN_CROP_SIDE_FOR_READING_PX = 16;
 export const LOW_RESOLUTION_PHOTO_LONG_EDGE_PX = 1024;
 
+export function isLowResolutionPhoto(imageWidth: number, imageHeight: number): boolean {
+  if (!(imageWidth > 0) || !(imageHeight > 0)) return false;
+  return Math.max(imageWidth, imageHeight) <= LOW_RESOLUTION_PHOTO_LONG_EDGE_PX;
+}
+
 export function cropSourceSizePx(
   box: NormalizedBox,
   imageWidth: number,
@@ -204,9 +219,8 @@ export function cropLikelyTooSmall(
   if (!(imageWidth > 0) || !(imageHeight > 0)) return false;
   const { width, height } = cropSourceSizePx(box, imageWidth, imageHeight);
   const shortSide = Math.min(width, height);
-  const longEdge = Math.max(imageWidth, imageHeight);
   return (
     shortSide <= MIN_CROP_SIDE_FOR_READING_PX ||
-    longEdge <= LOW_RESOLUTION_PHOTO_LONG_EDGE_PX
+    isLowResolutionPhoto(imageWidth, imageHeight)
   );
 }

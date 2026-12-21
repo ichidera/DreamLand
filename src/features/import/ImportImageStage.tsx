@@ -4,6 +4,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
+  type SyntheticEvent,
 } from 'react';
 import type { NormalizedBox, ReadingCandidate } from '../../domain/survey/import/candidates';
 import { kindGlyph, kindLabel, kindLongLabel, type AssignTarget } from './assignment';
@@ -11,14 +12,19 @@ import {
   clampFraction,
   clampImportZoom,
   DEFAULT_IMPORT_VIEW,
+  displayBoxToSourceBox,
+  fitImportImageSize,
   IMPORT_ZOOM_STEP,
   isUsableSelectionBox,
   MAX_IMPORT_ZOOM,
   MIN_IMPORT_ZOOM,
   panImportView,
+  rotateImportRotation,
   selectionBoxFromPoints,
+  sourceBoxToDisplayBox,
   tapSelectionBox,
   zoomImportViewAt,
+  type ImportRotation,
   type ImportViewState,
 } from './import-view';
 import type { ReadProgress } from './reader/ocr';
@@ -38,6 +44,7 @@ interface ImportImageStageProps {
   imageRef: RefObject<HTMLImageElement | null>;
   onChipClick: (candidate: ReadingCandidate) => void;
   onReadCrop: (box: NormalizedBox) => void;
+  onImageSize?: (size: { width: number; height: number }) => void;
 }
 
 interface Point {
@@ -68,6 +75,7 @@ interface PinchGesture {
 const WHEEL_ZOOM_SENSITIVITY = 0.0015;
 const DRAG_TAP_THRESHOLD_PX = 6;
 const PERCENT_MAX = 100;
+const STAGE_FIT_PADDING_PX = 12;
 
 function clampPercent(value: number, min = 4, max = 96): number {
   return Math.max(min, Math.min(max, value));
@@ -102,16 +110,31 @@ export function ImportImageStage({
   imageRef,
   onChipClick,
   onReadCrop,
+  onImageSize,
 }: ImportImageStageProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<ImportViewState>(DEFAULT_IMPORT_VIEW);
   const [tool, setTool] = useState<'select' | 'move'>('select');
+  const [rotation, setRotation] = useState<ImportRotation>(0);
   const [selectionBox, setSelectionBox] = useState<NormalizedBox | null>(null);
+  const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const pointersRef = useRef<Map<number, { clientX: number; clientY: number }>>(new Map());
   const drawRef = useRef<DrawGesture | null>(null);
   const panRef = useRef<PanGesture | null>(null);
   const pinchRef = useRef<PinchGesture | null>(null);
   const wasReadingRef = useRef(false);
+
+  const displaySize = naturalSize
+    ? fitImportImageSize(
+        naturalSize.width,
+        naturalSize.height,
+        Math.max(1, viewportSize.width - STAGE_FIT_PADDING_PX),
+        Math.max(1, viewportSize.height - STAGE_FIT_PADDING_PX),
+        rotation,
+      )
+    : null;
 
   const progressPercent =
     progress?.progress !== null && progress?.progress !== undefined
@@ -121,12 +144,47 @@ export function ImportImageStage({
   useEffect(() => {
     setView(DEFAULT_IMPORT_VIEW);
     setTool('select');
+    setRotation(0);
     setSelectionBox(null);
+    setNaturalSize(null);
     pointersRef.current.clear();
     drawRef.current = null;
     panRef.current = null;
     pinchRef.current = null;
+    const image = imageRef.current;
+    if (image?.complete && image.naturalWidth > 0) {
+      const size = { width: image.naturalWidth, height: image.naturalHeight };
+      setNaturalSize(size);
+      onImageSize?.(size);
+    }
+  }, [imageUrl, imageRef, onImageSize]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const measure = () => {
+      const width = Math.max(0, Math.floor(viewport.clientWidth));
+      const height = Math.max(0, Math.floor(viewport.clientHeight));
+      setViewportSize((previous) =>
+        previous.width === width && previous.height === height ? previous : { width, height },
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
   }, [imageUrl]);
+
+  const handleImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+    const image = event.currentTarget;
+    const size = { width: image.naturalWidth, height: image.naturalHeight };
+    setNaturalSize(size);
+    onImageSize?.(size);
+  };
 
   useEffect(() => {
     if (status === 'reading') {
@@ -157,9 +215,9 @@ export function ImportImageStage({
   }, []);
 
   const clientToNormalized = (clientX: number, clientY: number, clampOutside: boolean): Point | null => {
-    const image = imageRef.current;
-    if (!image) return null;
-    const rect = image.getBoundingClientRect();
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
     const rawX = (clientX - rect.left) / rect.width;
     const rawY = (clientY - rect.top) / rect.height;
@@ -177,6 +235,14 @@ export function ImportImageStage({
   };
 
   const resetView = () => {
+    setView(DEFAULT_IMPORT_VIEW);
+    setRotation(0);
+    setSelectionBox(null);
+  };
+
+  const rotateBy = (direction: 'left' | 'right') => {
+    if (status === 'reading') return;
+    setRotation((previous) => rotateImportRotation(previous, direction));
     setView(DEFAULT_IMPORT_VIEW);
     setSelectionBox(null);
   };
@@ -317,20 +383,25 @@ export function ImportImageStage({
     const movedPx = Math.hypot(event.clientX - draw.startClientX, event.clientY - draw.startClientY);
     const end = clientToNormalized(event.clientX, event.clientY, true);
     const image = imageRef.current;
+    const sourceWidth = image?.naturalWidth ?? 1;
+    const sourceHeight = image?.naturalHeight ?? 1;
+    const swapsAxes = rotation === 90 || rotation === 270;
+    const displaySourceWidth = swapsAxes ? sourceHeight : sourceWidth;
+    const displaySourceHeight = swapsAxes ? sourceWidth : sourceHeight;
     let box: NormalizedBox;
     if (!end || movedPx < DRAG_TAP_THRESHOLD_PX) {
-      box = tapSelectionBox(draw.start, image?.naturalWidth ?? 1, image?.naturalHeight ?? 1);
+      box = tapSelectionBox(draw.start, displaySourceWidth, displaySourceHeight);
     } else {
       const dragged = selectionBoxFromPoints(draw.start, end);
       box = isUsableSelectionBox(dragged)
         ? dragged
-        : tapSelectionBox(draw.start, image?.naturalWidth ?? 1, image?.naturalHeight ?? 1);
+        : tapSelectionBox(draw.start, displaySourceWidth, displaySourceHeight);
     }
     setSelectionBox(box);
-    onReadCrop(box);
+    onReadCrop(displayBoxToSourceBox(box, rotation));
   };
 
-  const atDefaultView = view.zoom === 1 && view.panX === 0 && view.panY === 0;
+  const atDefaultView = view.zoom === 1 && view.panX === 0 && view.panY === 0 && rotation === 0;
 
   return (
     <div className="import-stage" aria-label="Survey photo with readings highlighted">
@@ -361,6 +432,30 @@ export function ImportImageStage({
               data-testid="import-pan-tool"
             >
               Move image
+            </button>
+          </div>
+          <div className="import-rotate-controls" role="group" aria-label="Photo rotation">
+            <button
+              type="button"
+              className="import-zoom-btn"
+              onClick={() => rotateBy('left')}
+              disabled={status === 'reading'}
+              aria-label="Rotate photo 90 degrees left"
+              title="Rotate photo 90° left"
+              data-testid="import-rotate-left"
+            >
+              ↺
+            </button>
+            <button
+              type="button"
+              className="import-zoom-btn"
+              onClick={() => rotateBy('right')}
+              disabled={status === 'reading'}
+              aria-label="Rotate photo 90 degrees right"
+              title="Rotate photo 90° right"
+              data-testid="import-rotate-right"
+            >
+              ↻
             </button>
           </div>
           <div className="import-zoom-controls" role="group" aria-label="Photo zoom">
@@ -394,7 +489,7 @@ export function ImportImageStage({
               className="import-zoom-reset"
               onClick={resetView}
               disabled={atDefaultView}
-              aria-label="Reset photo zoom and position"
+              aria-label="Reset photo zoom, position and rotation"
               data-testid="import-zoom-reset"
             >
               Reset
@@ -418,26 +513,43 @@ export function ImportImageStage({
         onPointerCancel={(event) => finishPointer(event, true)}
       >
         <div
-          className="import-canvas"
+          ref={canvasRef}
+          className={`import-canvas ${displaySize ? 'has-size' : ''}`.trim()}
           style={{
+            ...(displaySize ? { width: `${displaySize.width}px`, height: `${displaySize.height}px` } : {}),
             transform: `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})`,
           }}
         >
-          <img
-            ref={imageRef}
-            src={imageUrl}
-            alt={`Survey plan preview: ${fileName}. Kept on this device.`}
-            className="import-photo"
-            draggable={false}
-            data-testid="import-photo"
-          />
+          <div className="import-photo-frame">
+            <img
+              ref={imageRef}
+              src={imageUrl}
+              alt={`Survey plan preview: ${fileName}. Kept on this device.`}
+              className="import-photo"
+              draggable={false}
+              onLoad={handleImageLoad}
+              style={
+                displaySize
+                  ? {
+                      width: `${rotation === 90 || rotation === 270 ? displaySize.height : displaySize.width}px`,
+                      height: `${rotation === 90 || rotation === 270 ? displaySize.width : displaySize.height}px`,
+                      maxWidth: 'none',
+                      maxHeight: 'none',
+                      transform: `rotate(${rotation}deg)`,
+                    }
+                  : undefined
+              }
+              data-testid="import-photo"
+            />
+          </div>
           {status !== 'reading' && (
             <div className="import-chip-layer">
               {candidates.map((candidate) => {
                 const assigned = Boolean(assignments[candidate.id]);
                 const selected = candidate.id === selectedCandidateId;
-                const midX = (candidate.bbox.x0 + candidate.bbox.x1) / 2;
-                const showBelow = candidate.bbox.y1 < 0.86;
+                const displayBox = sourceBoxToDisplayBox(candidate.bbox, rotation);
+                const midX = (displayBox.x0 + displayBox.x1) / 2;
+                const showBelow = displayBox.y1 < 0.86;
                 const low = candidate.confidence < 55;
                 const className = [
                   'import-roi',
@@ -449,7 +561,7 @@ export function ImportImageStage({
                   .join(' ');
                 return (
                   <span key={`roi-${candidate.id}`}>
-                    <span className={className} aria-hidden="true" style={boxStyle(candidate.bbox)} />
+                    <span className={className} aria-hidden="true" style={boxStyle(displayBox)} />
                     <button
                       type="button"
                       className={[
@@ -463,7 +575,7 @@ export function ImportImageStage({
                         .join(' ')}
                       style={{
                         left: `${clampPercent(midX * PERCENT_MAX)}%`,
-                        top: `${(showBelow ? candidate.bbox.y1 : candidate.bbox.y0) * PERCENT_MAX}%`,
+                        top: `${(showBelow ? displayBox.y1 : displayBox.y0) * PERCENT_MAX}%`,
                         transform: showBelow
                           ? 'translate(-50%, 5px)'
                           : 'translate(-50%, calc(-100% - 5px))',
