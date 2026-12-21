@@ -7,7 +7,9 @@ import {
   candidatesForCropPass,
   chooseCropCandidate,
   clampNormalizedBox,
+  cropLikelyTooSmall,
   cropRotationAngles,
+  cropSourceSizePx,
   isUsableCropBox,
   normalizeCropOcrText,
   normalizedBoxArea,
@@ -71,6 +73,17 @@ describe('crop reading helpers', () => {
   it('rejects boxes too small for the reader', () => {
     expect(isUsableCropBox({ x0: 0.1, y0: 0.1, x1: 0.101, y1: 0.2 })).toBe(false);
     expect(isUsableCropBox({ x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 })).toBe(true);
+  });
+
+  it('flags a missed crop when source pixels or the photo are too small', () => {
+    expect(cropSourceSizePx({ x0: 0.1, y0: 0.2, x1: 0.15, y1: 0.3 }, 2000, 1500)).toEqual({
+      width: 100,
+      height: 150,
+    });
+    expect(cropLikelyTooSmall({ x0: 0.1, y0: 0.1, x1: 0.108, y1: 0.2 }, 2000, 1500)).toBe(true);
+    expect(cropLikelyTooSmall({ x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 }, 800, 600)).toBe(true);
+    expect(cropLikelyTooSmall({ x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 }, 2000, 1500)).toBe(false);
+    expect(cropLikelyTooSmall({ x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.2 }, 0, 0)).toBe(false);
   });
 
   it('parses one line into a single value candidate', () => {

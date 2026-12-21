@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- After a missed crop, photo import now explains when the crop or photo resolution is likely too small and suggests zooming in or retaking the photo (`cropLikelyTooSmall` helper, with named 16 px crop-side and 1024 px photo long-edge thresholds).
+- Privacy-safe follow-up evaluation in [`docs/OCR-EVALUATION.md`](OCR-EVALUATION.md): 41 of 48 empty crops were small or low-resolution, 7 were rotated/overlapping labels, and none were stamp-covered; only 3 of 76 failures were near-misses, so closure-based correction suggestions were not added.
+
 ### Planned
 
+- Run an import-versus-typing timing comparison with real owners; import stays labelled **experimental** until then.
 - Continue expanding the real-plan OCR test set before considering any model training; improve crop reader accuracy on tiny text, split labels and low-resolution scans.
 - Curved boundaries, setbacks, easements and contours.
 - Installable offline PWA and print-friendly export.

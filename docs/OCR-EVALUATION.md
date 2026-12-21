@@ -56,6 +56,30 @@ The restricted character set (`digits`, `.`, `°`, `'`, `"`, `N S E W`) and sing
 - **Low-resolution copies:** blurred labels still produce blank or partial readings; clean, large print works best.
 - **Small sample:** 47 distances, 47 bearings and 13 areas on eight plans is a reality check, not a benchmark. The earlier 15% distance result in particular was only a “clearly not good” signal; the crop result is better but still experimental. The test set should keep growing before any model training is considered.
 
+### Blank crops, near-misses and owner timing (v0.4.0 follow-up)
+
+**Why 48 boxes returned no candidate.** Local review of the 48 empty crops sorted them by the main actionable cause:
+
+| Main cause | Blank boxes | Detail |
+| --- | ---: | --- |
+| Too small, low-resolution or blurry | 41 / 48 | 28 had a crop short side of 16 source pixels or less; 20 came from a photo with a long edge of 1024 pixels or less; 7 met both. |
+| Rotated, diagonal or overlapping label | 7 / 48 | Higher-resolution crops where angle, split labels or linework defeated the 30° rotation passes. |
+| Covered by a stamp | 0 / 48 | None observed in the empty crops. |
+
+Most empty crops were therefore a resolution problem rather than a missing OCR trick. When a crop returns nothing and meets either source-size threshold, the import dialog now says: “This crop is too small to read reliably. Zoom in or retake the photo so the number is larger — or type the value in the form instead.” Many successful crops also meet those thresholds (51 of the 59 non-empty crops), so the hint is shown only after a miss and never suppresses a reading that worked.
+
+**Near-misses.** “Exact” still means an exact value match; bearings require the full degrees, minutes and seconds. Counting softer near-misses among the candidates that were produced:
+
+| Kind | Expected | Candidate produced | Exact | Near-miss (non-exact) | Far / unparsed | Blank |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Bearings | 47 | 21 | 5 | **1** (one character off; none within 1°) | 15 | 26 |
+| Distances | 47 | 25 | 15 | **2** (within 1%; 1 within 0.1) | 8 | 22 |
+| Stated areas | 13 | 13 | 11 | **0** | 2 | 0 |
+
+Only 3 of the 76 failed readings were near-misses. The one one-character bearing error was not within a degree: a single wrong digit in a bearing changes direction by much more than 1°. Because near-misses are not the bulk of failures, closure-based correction suggestions were not added; at this rate they would target at most 3 cases and risk steering owners toward false fixes. Revisit that idea if a larger test set shows more near-misses.
+
+**Owner timing.** The import-versus-typing timing comparison with real owners has not been run yet. No owner speed result is claimed, and photo import remains labelled **experimental**.
+
 ## Earlier whole-page baseline (v0.2.0 pipeline, unchanged in v0.3.0)
 
 The original report below is kept for comparison. It evaluates the earlier whole-page reader: **current whole-page OCR was not dependable on real survey plans**, reading about one in seven distances, no complete bearings and about one in seven stated areas correctly.

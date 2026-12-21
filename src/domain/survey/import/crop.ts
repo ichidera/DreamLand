@@ -174,3 +174,39 @@ export function isUsableCropBox(box: NormalizedBox): boolean {
   const clamped = clampNormalizedBox(box);
   return clamped.x1 - clamped.x0 >= 0.004 && clamped.y1 - clamped.y0 >= 0.004;
 }
+
+/**
+ * On the eight-plan evaluation, 41 of 48 empty crops were either tiny in the
+ * source image or came from a low-resolution photo. These thresholds turn that
+ * into owner guidance after a miss; they must not block a crop that does read.
+ */
+export const MIN_CROP_SIDE_FOR_READING_PX = 16;
+export const LOW_RESOLUTION_PHOTO_LONG_EDGE_PX = 1024;
+
+export function cropSourceSizePx(
+  box: NormalizedBox,
+  imageWidth: number,
+  imageHeight: number,
+): { width: number; height: number } {
+  const clamped = clampNormalizedBox(box);
+  return {
+    width: Math.round((clamped.x1 - clamped.x0) * imageWidth),
+    height: Math.round((clamped.y1 - clamped.y0) * imageHeight),
+  };
+}
+
+/** Explain an empty crop when its source pixels are likely the limiting factor. */
+export function cropLikelyTooSmall(
+  box: NormalizedBox,
+  imageWidth: number,
+  imageHeight: number,
+): boolean {
+  if (!(imageWidth > 0) || !(imageHeight > 0)) return false;
+  const { width, height } = cropSourceSizePx(box, imageWidth, imageHeight);
+  const shortSide = Math.min(width, height);
+  const longEdge = Math.max(imageWidth, imageHeight);
+  return (
+    shortSide <= MIN_CROP_SIDE_FOR_READING_PX ||
+    longEdge <= LOW_RESOLUTION_PHOTO_LONG_EDGE_PX
+  );
+}

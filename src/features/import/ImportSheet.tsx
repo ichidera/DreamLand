@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent 
 import { uid } from '../../domain/shared/ids';
 import type { SurveyDraft } from '../../domain/survey/draft';
 import type { NormalizedBox, ReadingCandidate } from '../../domain/survey/import/candidates';
+import { cropLikelyTooSmall } from '../../domain/survey/import/crop';
 import type { SurveyReading } from '../../domain/survey/import/reading';
 import { readingToDraft } from '../../domain/survey/import/reading-to-draft';
 import { cornerLabel } from '../../domain/survey/labels';
@@ -36,6 +37,10 @@ const MAX_PLOT_NAME = 80;
 const READ_ERROR_FALLBACK = 'The photo could not be read. Try a sharper, well-lit image — or type the measurements instead.';
 const CROP_READ_ERROR_FALLBACK =
   'The selected box could not be read. Try a slightly larger box, zoom in, or type the value instead.';
+const CROP_TOO_SMALL_MESSAGE =
+  'This crop is too small to read reliably. Zoom in or retake the photo so the number is larger — or type the value in the form instead.';
+const CROP_EMPTY_MESSAGE =
+  'No clear value was read in that box. Try a slightly larger box, zoom in, or type the value in the form instead.';
 const FLASH_DURATION_MS = 3200;
 
 interface ImportSheetProps {
@@ -308,9 +313,8 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
       setReadMode(null);
       setProgress(null);
       if (!candidate) {
-        setInfoMessage(
-          'No clear value was read in that box. Try a slightly larger box, zoom in, or type the value in the form instead.',
-        );
+        const tooSmall = cropLikelyTooSmall(box, bitmap.width, bitmap.height);
+        setInfoMessage(tooSmall ? CROP_TOO_SMALL_MESSAGE : CROP_EMPTY_MESSAGE);
         return;
       }
       setCandidates((previous) => [...previous, candidate]);
