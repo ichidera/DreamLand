@@ -3,7 +3,7 @@ import type { LengthUnit } from '../../domain/units/units';
 import type { FitSummary } from '../../domain/vision/fit';
 import type { VisionItem } from '../../domain/vision/types';
 import { ExportSheet } from '../export/ExportSheet';
-import type { PlotViewMode } from '../plot-view/projection/project';
+import type { CameraAngles, PlotViewMode } from '../plot-view/projection/project';
 
 interface PrintSheetProps {
   plotName: string;
@@ -12,6 +12,7 @@ interface PrintSheetProps {
   fit: FitSummary;
   unit: LengthUnit;
   viewMode: PlotViewMode;
+  cameraAngles?: CameraAngles;
   shapeNote?: string | null;
 }
 
@@ -26,6 +27,7 @@ export function PrintSheet({
   fit,
   unit,
   viewMode,
+  cameraAngles,
   shapeNote = null,
 }: PrintSheetProps) {
   const dateLabel = new Date().toLocaleDateString('en-US', {
@@ -43,6 +45,7 @@ export function PrintSheet({
         unit={unit}
         dateLabel={dateLabel}
         viewMode={viewMode}
+        cameraAngles={cameraAngles}
         shapeNote={shapeNote}
       />
     </div>

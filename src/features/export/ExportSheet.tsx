@@ -13,7 +13,10 @@ import { PlotScene } from '../plot-view/PlotScene';
 import { FONT_MONO, FONT_SANS, FONT_SERIF, PLOT_COLORS } from '../plot-view/plot-style';
 import { PerspectiveScene } from '../plot-view/projection/PerspectiveScene';
 import {
+  createOrbitCamera,
+  DEFAULT_CAMERA_ANGLES,
   fitPerspectiveView,
+  type CameraAngles,
   type PlotViewMode,
 } from '../plot-view/projection/project';
 import { ScaleBar } from '../plot-view/ScaleBar';
@@ -40,6 +43,7 @@ export interface ExportSheetProps {
   unit: LengthUnit;
   dateLabel: string;
   viewMode?: PlotViewMode;
+  cameraAngles?: CameraAngles;
   /** Shown when the plot outline was estimated from sides and area or a sketch. */
   shapeNote?: string | null;
 }
@@ -60,10 +64,12 @@ export function ExportSheet({
   unit,
   dateLabel,
   viewMode = 'flat',
+  cameraAngles = DEFAULT_CAMERA_ANGLES,
   shapeNote = null,
 }: ExportSheetProps) {
   const isPerspective = viewMode === 'perspective';
   const sceneHeight = FOOTER_TOP - HEADER_HEIGHT;
+  const camera = createOrbitCamera(geometry.vertices, cameraAngles);
   const flatTransform = translateView(
     fitView(geometry.vertices, EXPORT_WIDTH, sceneHeight, SCENE_PADDING),
     0,
@@ -72,6 +78,7 @@ export function ExportSheet({
   const perspectiveTransform = translateView(
     fitPerspectiveView(
       geometry.vertices,
+      camera,
       EXPORT_WIDTH,
       sceneHeight,
       SCENE_PADDING + PERSPECTIVE_EXTRA_PADDING,
@@ -84,7 +91,7 @@ export function ExportSheet({
     formatArea(geometry.areaM2, unit),
     formatAreaCompanion(geometry.areaM2, unit),
     `${formatCoverage(fit.coveragePct)} covered by your vision`,
-    isPerspective ? 'Perspective illustration (not to scale)' : 'Flat plan to scale',
+    isPerspective ? '3D illustration (not to scale)' : 'Flat plan to scale',
   ];
 
   // Lay the legend out left to right; stop when it runs out of room.
@@ -159,6 +166,7 @@ export function ExportSheet({
           fit={fit}
           unit={unit}
           transform={transform}
+          camera={camera}
           selectedId={null}
         />
       ) : (
@@ -175,7 +183,7 @@ export function ExportSheet({
       )}
       {isPerspective ? (
         <text x={MARGIN_X} y={FOOTER_TOP - 22} fontSize={12.5} fill={PLOT_COLORS.muted}>
-          Perspective is an illustration only — switch to Flat for scale, bearings and distances.
+          3D view is an illustration only — switch to Flat for scale, bearings and distances.
         </text>
       ) : (
         <>

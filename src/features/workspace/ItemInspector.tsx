@@ -276,7 +276,7 @@ export function ItemInspector({ item, unit, onUpdate, onDuplicate, onRemove }: I
 
       {hasHeight && item.shape !== 'line' && (
         <p className="inspector-note">
-          Height is only used by the perspective illustration. Fit checks stay flat and to scale.
+          Height is only used by the 3D illustration. Fit checks stay flat and to scale.
         </p>
       )}
 

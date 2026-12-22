@@ -1,44 +1,122 @@
 import { describe, expect, it } from 'vitest';
+import type { Vec2 } from '../../../domain/geometry/vec';
+import { worldToScreen } from '../view';
 import { mixHex } from './colors';
 import { visibleBuildingFaces } from './faces';
 import {
-  DEPTH_SQUASH,
+  createOrbitCamera,
+  DEFAULT_CAMERA_ANGLES,
   depthOf,
-  HEIGHT_SCALE,
+  fitPerspectiveView,
+  MAX_CAMERA_PITCH_DEG,
+  MIN_CAMERA_PITCH_DEG,
+  normalizeCameraAngles,
+  orbitAnglesByDrag,
   projectGround,
-  projectPoint,
+  projectedScaleAt,
+  projectWorld,
   unprojectGround,
+  type CameraAngles,
 } from './project';
+import {
+  buildingShadowPolygon,
+  convexHull,
+  shadowOffset,
+  sunExposure,
+} from './shadows';
 import { sortFarToNear } from './sort';
 
-describe('2.5D projection', () => {
+const PLOT: Vec2[] = [
+  { x: -25, y: -15 },
+  { x: 25, y: -15 },
+  { x: 25, y: 15 },
+  { x: -25, y: 15 },
+];
+
+describe('3D orbit projection', () => {
+  const camera = createOrbitCamera(PLOT, DEFAULT_CAMERA_ANGLES);
+
   it('puts east to the right and nearer, and north to the right and farther', () => {
-    const east = projectGround({ x: 10, y: 0 });
+    const target = depthOf(camera, { x: 0, y: 0 });
+    const east = projectGround(camera, { x: 10, y: 0 });
+    const north = projectGround(camera, { x: 0, y: 10 });
     expect(east.x).toBeGreaterThan(0);
     expect(east.y).toBeLessThan(0);
-    const north = projectGround({ x: 0, y: 10 });
     expect(north.x).toBeGreaterThan(0);
     expect(north.y).toBeGreaterThan(0);
-    expect(depthOf({ x: 0, y: 10 })).toBeGreaterThan(depthOf({ x: 10, y: 0 }));
+    expect(depthOf(camera, { x: 10, y: 0 })).toBeLessThan(target);
+    expect(depthOf(camera, { x: 0, y: 10 })).toBeGreaterThan(target);
+    expect(depthOf(camera, { x: 0, y: 10 })).toBeGreaterThan(depthOf(camera, { x: 10, y: 0 }));
   });
 
-  it('squashes the depth axis and lifts points by height without moving them sideways', () => {
-    const ground = projectGround({ x: 12, y: -7 });
-    const raised = projectPoint({ x: 12, y: -7 }, 3);
-    expect(raised.x).toBeCloseTo(ground.x, 9);
-    expect(raised.y - ground.y).toBeCloseTo(3 * HEIGHT_SCALE, 9);
-    expect(Math.abs(depthOf({ x: 12, y: -7 }) * DEPTH_SQUASH - ground.y)).toBeLessThan(1e-9);
+  it('uses true perspective: equal heights shrink with distance', () => {
+    const towardCamera = {
+      x: 16 * Math.sin((camera.yawDeg * Math.PI) / 180),
+      y: -16 * Math.cos((camera.yawDeg * Math.PI) / 180),
+    };
+    const nearGround = projectGround(camera, towardCamera);
+    const nearRaised = projectWorld(camera, { ...towardCamera, z: 3 });
+    const away = { x: -towardCamera.x, y: -towardCamera.y };
+    const farGround = projectGround(camera, away);
+    const farRaised = projectWorld(camera, { ...away, z: 3 });
+    const nearHeight = nearRaised.y - nearGround.y;
+    const farHeight = farRaised.y - farGround.y;
+    expect(nearHeight).toBeGreaterThan(0);
+    expect(nearHeight).toBeGreaterThan(farHeight);
+    expect(projectedScaleAt(camera, { ...towardCamera, z: 0 })).toBeGreaterThan(
+      projectedScaleAt(camera, { ...away, z: 0 }),
+    );
   });
 
-  it('round-trips ground points through project and unproject', () => {
-    for (const point of [
+  it('round-trips ground points through project and unproject from any orbit angle', () => {
+    const angles: CameraAngles[] = [
+      DEFAULT_CAMERA_ANGLES,
+      { yawDeg: 140, pitchDeg: 55 },
+      { yawDeg: 310, pitchDeg: 25 },
+    ];
+    const points = [
       { x: 0, y: 0 },
       { x: 25, y: 15 },
       { x: -8.5, y: 42.25 },
-    ]) {
-      const roundTrip = unprojectGround(projectGround(point));
-      expect(roundTrip.x).toBeCloseTo(point.x, 9);
-      expect(roundTrip.y).toBeCloseTo(point.y, 9);
+    ];
+    for (const candidate of angles) {
+      const orbit = createOrbitCamera(PLOT, candidate);
+      for (const point of points) {
+        const roundTrip = unprojectGround(orbit, projectGround(orbit, point));
+        expect(roundTrip).not.toBeNull();
+        expect(roundTrip!.x).toBeCloseTo(point.x, 8);
+        expect(roundTrip!.y).toBeCloseTo(point.y, 8);
+      }
+    }
+  });
+
+  it('clamps pitch, wraps yaw and maps orbit drags to angles', () => {
+    const clampedLow = normalizeCameraAngles({ yawDeg: -10, pitchDeg: 2 });
+    expect(clampedLow.yawDeg).toBeCloseTo(350, 9);
+    expect(clampedLow.pitchDeg).toBe(MIN_CAMERA_PITCH_DEG);
+    const clampedHigh = normalizeCameraAngles({ yawDeg: 400, pitchDeg: 95 });
+    expect(clampedHigh.yawDeg).toBeCloseTo(40, 9);
+    expect(clampedHigh.pitchDeg).toBe(MAX_CAMERA_PITCH_DEG);
+
+    const draggedRight = orbitAnglesByDrag(DEFAULT_CAMERA_ANGLES, 20, 0);
+    expect(draggedRight.yawDeg).toBeLessThan(DEFAULT_CAMERA_ANGLES.yawDeg);
+    expect(draggedRight.pitchDeg).toBe(DEFAULT_CAMERA_ANGLES.pitchDeg);
+    const draggedUp = orbitAnglesByDrag(DEFAULT_CAMERA_ANGLES, 0, -20);
+    expect(draggedUp.pitchDeg).toBeGreaterThan(DEFAULT_CAMERA_ANGLES.pitchDeg);
+    expect(orbitAnglesByDrag(DEFAULT_CAMERA_ANGLES, 0, -100_000).pitchDeg).toBe(
+      MAX_CAMERA_PITCH_DEG,
+    );
+  });
+
+  it('fits the projected plot inside the viewport', () => {
+    const transform = fitPerspectiveView(PLOT, camera, 800, 600, 60);
+    expect(transform.scale).toBeGreaterThan(0);
+    for (const vertex of PLOT) {
+      const screen = worldToScreen(transform, projectGround(camera, vertex));
+      expect(screen.x).toBeGreaterThanOrEqual(59);
+      expect(screen.x).toBeLessThanOrEqual(741);
+      expect(screen.y).toBeGreaterThanOrEqual(59);
+      expect(screen.y).toBeLessThanOrEqual(541);
     }
   });
 });
@@ -68,21 +146,72 @@ describe('visibleBuildingFaces', () => {
     { x: 0, y: 8 },
   ];
 
-  it('keeps only the two faces turned toward the viewer', () => {
-    const faces = visibleBuildingFaces(square, 3);
+  it('keeps only the walls turned toward the camera and sorts them far-to-near', () => {
+    const camera = createOrbitCamera(square, DEFAULT_CAMERA_ANGLES);
+    const faces = visibleBuildingFaces(square, 3, camera);
     expect(faces.map((face) => face.key).sort()).toEqual(['face-0', 'face-1']);
-    expect(faces.map((face) => face.tone).sort()).toEqual([0, 1]);
+    expect(faces[0]!.depth).toBeGreaterThanOrEqual(faces[1]!.depth);
   });
 
-  it('lifts roof corners by the scaled building height and sorts far-to-near', () => {
-    const faces = visibleBuildingFaces(square, 3);
+  it('lifts roof corners to the real height and shades walls by sun exposure', () => {
+    const camera = createOrbitCamera(square, DEFAULT_CAMERA_ANGLES);
+    const faces = visibleBuildingFaces(square, 3, camera);
     for (const face of faces) {
-      expect(face.roofA.x).toBeCloseTo(face.groundA.x, 9);
-      expect(face.roofA.y - face.groundA.y).toBeCloseTo(3 * HEIGHT_SCALE, 9);
-      expect(face.roofB.x).toBeCloseTo(face.groundB.x, 9);
-      expect(face.roofB.y - face.groundB.y).toBeCloseTo(3 * HEIGHT_SCALE, 9);
+      expect(face.roofA.z).toBe(3);
+      expect(face.roofB.z).toBe(3);
+      expect(face.roofA.x).toBe(face.groundA.x);
+      expect(face.roofA.y).toBe(face.groundA.y);
+      expect(face.roofB.x).toBe(face.groundB.x);
+      expect(face.roofB.y).toBe(face.groundB.y);
     }
-    expect(faces[0].depth).toBeGreaterThanOrEqual(faces[1].depth);
+    const south = faces.find((face) => face.key === 'face-0')!;
+    const east = faces.find((face) => face.key === 'face-1')!;
+    expect(south.exposure).toBeGreaterThan(east.exposure);
+    expect(east.exposure).toBe(0);
+  });
+
+  it('shows the opposite walls when the camera orbits to the other side', () => {
+    const camera = createOrbitCamera(square, { yawDeg: 215, pitchDeg: 40 });
+    const faces = visibleBuildingFaces(square, 3, camera);
+    expect(faces.map((face) => face.key).sort()).toEqual(['face-2', 'face-3']);
+  });
+});
+
+describe('sun shadows', () => {
+  it('casts shadows away from the sun in proportion to height', () => {
+    expect(shadowOffset(0)).toEqual({ x: 0, y: 0 });
+    const one = shadowOffset(1);
+    const two = shadowOffset(2);
+    expect(one.x).toBeGreaterThan(0);
+    expect(one.y).toBeGreaterThan(0);
+    expect(two.x).toBeCloseTo(one.x * 2, 9);
+    expect(two.y).toBeCloseTo(one.y * 2, 9);
+  });
+
+  it('exposes surfaces facing the sun more than surfaces facing away', () => {
+    expect(sunExposure({ x: 0, y: 0, z: 1 })).toBeGreaterThan(0.6);
+    expect(sunExposure({ x: -1, y: 0, z: 0 })).toBeGreaterThan(0);
+    expect(sunExposure({ x: 1, y: 0, z: 0 })).toBe(0);
+  });
+
+  it('builds a convex hull shadow extending beyond the footprint', () => {
+    const square = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 8 },
+      { x: 0, y: 8 },
+    ];
+    const hull = convexHull([
+      ...square,
+      { x: 5, y: 4 },
+      { x: 20, y: 20 },
+    ]);
+    expect(hull.length).toBe(4);
+    expect(hull.some((point) => point.x === 5 && point.y === 4)).toBe(false);
+    const shadow = buildingShadowPolygon(square, 3);
+    expect(shadow.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...shadow.map((point) => point.x))).toBeGreaterThan(10);
+    expect(Math.max(...shadow.map((point) => point.y))).toBeGreaterThan(8);
   });
 });
 

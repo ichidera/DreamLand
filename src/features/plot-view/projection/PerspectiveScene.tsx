@@ -19,7 +19,15 @@ import { FONT_SANS, PLOT_COLORS } from '../plot-style';
 import { worldToScreen, type ViewTransform } from '../view';
 import { mixHex } from './colors';
 import { visibleBuildingFaces } from './faces';
-import { depthOf, HEIGHT_SCALE, projectGround, projectPoint } from './project';
+import {
+  depthOf,
+  projectGround,
+  projectedScaleAt,
+  projectWorld,
+  type OrbitCamera,
+  type Vec3,
+} from './project';
+import { buildingShadowPolygon, shadowOffset } from './shadows';
 import { sortFarToNear } from './sort';
 
 export interface PerspectiveSceneProps {
@@ -28,6 +36,7 @@ export interface PerspectiveSceneProps {
   fit: FitSummary;
   unit: LengthUnit;
   transform: ViewTransform;
+  camera: OrbitCamera;
   selectedId?: string | null;
   selectedIds?: string[];
   interactive?: boolean;
@@ -38,21 +47,39 @@ const CORNER_BADGE_OFFSET_PX = 15;
 const MIN_LABEL_FOOTPRINT_PX = 26;
 const LABEL_STROKE_PX = 3.5;
 const SHADOW_FILL = 'rgba(21, 45, 33, 0.13)';
-const SHADOW_STROKE = 'rgba(21, 45, 33, 0.12)';
+const SHADOW_STROKE = 'rgba(21, 45, 33, 0.13)';
+const SHADOW_CIRCLE_SEGMENTS = 18;
 const TRUNK_COLOR = '#6b5136';
 const HIGHLIGHT_WHITE = '#ffffff';
 const WALL_SHADE_COLOR = '#2c2a24';
+const WALL_SHADE_MIN = 0.12;
+const WALL_SHADE_RANGE = 0.24;
+const ROOF_HIGHLIGHT_MIX = 0.1;
 const FENCE_MID_RAIL_FRACTION = 0.55;
 const FENCE_POST_SPACING_M = 2.5;
 const FENCE_MAX_POSTS = 18;
+const FENCE_LABEL_OFFSET_PX = 9;
 const SELECTION_STROKE = '#173a2c';
 const WARNING_DASH = '5 4';
 const SELECTION_DASH = '7 4';
-const SCREEN_OFFSET_X = 4;
-const SCREEN_OFFSET_Y = 5;
+const MIN_TREE_RADIUS_PX = 2.5;
+const MIN_PLANT_RADIUS_PX = 1.8;
+const MIN_TREE_VERTICAL_PX = 2.4;
+const MIN_PLANT_VERTICAL_PX = 1.6;
+const TREE_TRUNK_RADIUS_RATIO = 0.28;
+const MIN_TRUNK_WIDTH_PX = 1.6;
+const MAX_TRUNK_WIDTH_PX = 7;
+const TREE_SHADOW_RADIUS_RATIO = 1.05;
+const PLANT_SHADOW_RADIUS_RATIO = 1.1;
+const TREE_SHADOW_HEIGHT_RATIO = 0.85;
+const CANOPY_VERTICAL_RATIO = 0.5;
 
-function screenPoint(transform: ViewTransform, point: Vec2, zM = 0): Vec2 {
-  return worldToScreen(transform, projectPoint(point, zM));
+function screenPoint(transform: ViewTransform, camera: OrbitCamera, point: Vec3): Vec2 {
+  return worldToScreen(transform, projectWorld(camera, point));
+}
+
+function screenGround(transform: ViewTransform, camera: OrbitCamera, point: Vec2): Vec2 {
+  return worldToScreen(transform, projectGround(camera, point));
 }
 
 function closedPath(points: Vec2[]): string {
@@ -108,7 +135,7 @@ function labelNode(text: string, x: number, y: number): ReactNode {
 type Outline =
   | { kind: 'path'; d: string }
   | { kind: 'line'; a: Vec2; b: Vec2 }
-  | { kind: 'circle'; cx: number; cy: number; r: number };
+  | { kind: 'ellipse'; cx: number; cy: number; rx: number; ry: number };
 
 function outlineElement(
   outline: Outline,
@@ -148,11 +175,12 @@ function outlineElement(
     );
   }
   return (
-    <circle
+    <ellipse
       key={key}
       cx={outline.cx}
       cy={outline.cy}
-      r={outline.r}
+      rx={outline.rx}
+      ry={outline.ry}
       fill="none"
       stroke={stroke}
       strokeWidth={width}
@@ -162,13 +190,21 @@ function outlineElement(
   );
 }
 
-function crownCenterWorldZ(heightM: number, radiusM: number): number {
-  // Lifts the crown so its top lands at heightM in the projected illustration.
-  return Math.max(heightM - radiusM / HEIGHT_SCALE, 0);
+function groundCirclePoints(center: Vec2, radiusM: number, segments: number): Vec2[] {
+  const points: Vec2[] = [];
+  for (let index = 0; index < segments; index += 1) {
+    const angle = (index / segments) * Math.PI * 2;
+    points.push({
+      x: center.x + radiusM * Math.cos(angle),
+      y: center.y + radiusM * Math.sin(angle),
+    });
+  }
+  return points;
 }
 
 interface RenderContext {
   transform: ViewTransform;
+  camera: OrbitCamera;
   heightCache: Map<string, number>;
 }
 
@@ -178,55 +214,63 @@ function drawRectItem(
   ctx: RenderContext,
 ): { node: ReactNode; outline: Outline; label?: ReactNode } {
   const meta = ITEM_META[item.kind];
-  const transform = ctx.transform;
+  const { transform, camera } = ctx;
   const footprintWorld = footprintPolygon(item);
-  const groundScreen = footprintWorld.map((point) => worldToScreen(transform, projectGround(point)));
+  const groundScreen = footprintWorld.map((point) => screenGround(transform, camera, point));
 
   if (item.kind === 'building') {
     const heightM = ctx.heightCache.get(item.id) ?? 0;
-    const roofScreen = footprintWorld.map((point) => screenPoint(transform, point, heightM));
-    const faces = visibleBuildingFaces(footprintWorld, heightM);
-    const shadowScreen = groundScreen.map((point) => ({
-      x: point.x + SCREEN_OFFSET_X,
-      y: point.y + SCREEN_OFFSET_Y,
-    }));
+    const roofScreen = footprintWorld.map((point) =>
+      screenPoint(transform, camera, { x: point.x, y: point.y, z: heightM }),
+    );
+    const faces = visibleBuildingFaces(footprintWorld, heightM, camera);
+    const shadowPath = closedPath(
+      buildingShadowPolygon(footprintWorld, heightM).map((point) =>
+        screenGround(transform, camera, point),
+      ),
+    );
     const roofPath = closedPath(roofScreen);
+    const roofFill = mixHex(meta.fill, HIGHLIGHT_WHITE, ROOF_HIGHLIGHT_MIX);
     const centerWorld = polygonCentroid(footprintWorld);
-    const roofCentre = screenPoint(transform, centerWorld, heightM);
+    const roofCentre = screenPoint(transform, camera, {
+      x: centerWorld.x,
+      y: centerWorld.y,
+      z: heightM,
+    });
     return {
       node: (
         <>
-          <path d={closedPath(shadowScreen)} fill={SHADOW_FILL} />
+          <path d={shadowPath} fill={SHADOW_FILL} />
           {faces.map((face) => {
-            const groundA = worldToScreen(transform, face.groundA);
-            const groundB = worldToScreen(transform, face.groundB);
-            const roofA = worldToScreen(transform, face.roofA);
-            const roofB = worldToScreen(transform, face.roofB);
+            const groundA = screenGround(transform, camera, face.groundA);
+            const groundB = screenGround(transform, camera, face.groundB);
+            const roofA = screenPoint(transform, camera, face.roofA);
+            const roofB = screenPoint(transform, camera, face.roofB);
+            const shade = WALL_SHADE_MIN + (1 - face.exposure) * WALL_SHADE_RANGE;
             return (
               <path
                 key={face.key}
-                d={`M${groundA.x.toFixed(2)} ${groundA.y.toFixed(2)} L${groundB.x.toFixed(2)} ${groundB.y.toFixed(2)} L${roofB.x.toFixed(2)} ${roofB.y.toFixed(2)} L${roofA.x.toFixed(2)} ${roofA.y.toFixed(2)} Z`}
-                fill={mixHex(meta.fill, WALL_SHADE_COLOR, face.tone === 0 ? 0.18 : 0.32)}
+                d={closedPath([groundA, groundB, roofB, roofA])}
+                fill={mixHex(meta.fill, WALL_SHADE_COLOR, shade)}
                 stroke={meta.color}
                 strokeWidth={1.25}
                 strokeLinejoin="round"
               />
             );
           })}
-          <path d={roofPath} fill={meta.fill} stroke={meta.color} strokeWidth={1.8} strokeLinejoin="round" />
+          <path d={roofPath} fill={roofFill} stroke={meta.color} strokeWidth={1.8} strokeLinejoin="round" />
         </>
       ),
       outline: { kind: 'path', d: roofPath },
       label:
-        selected || isLargeEnough(roofScreen) ? labelNode(item.label, roofCentre.x, roofCentre.y) : undefined,
+        selected || isLargeEnough(roofScreen)
+          ? labelNode(item.label, roofCentre.x, roofCentre.y)
+          : undefined,
     };
   }
 
   const groundPath = closedPath(groundScreen);
-  const centre = worldToScreen(
-    transform,
-    projectGround({ x: item.x, y: item.y }),
-  );
+  const centre = screenGround(transform, camera, { x: item.x, y: item.y });
   return {
     node: (
       <path
@@ -238,7 +282,10 @@ function drawRectItem(
       />
     ),
     outline: { kind: 'path', d: groundPath },
-    label: selected || isLargeEnough(groundScreen) ? labelNode(item.label, centre.x, centre.y) : undefined,
+    label:
+      selected || isLargeEnough(groundScreen)
+        ? labelNode(item.label, centre.x, centre.y)
+        : undefined,
   };
 }
 
@@ -248,75 +295,89 @@ function drawCircleItem(
   ctx: RenderContext,
 ): { node: ReactNode; outline: Outline; label?: ReactNode } {
   const meta = ITEM_META[item.kind];
-  const transform = ctx.transform;
-  const point = { x: item.x, y: item.y };
+  const { transform, camera } = ctx;
   const heightM = ctx.heightCache.get(item.id) ?? 0;
   const radiusM = item.diameterM / 2;
-  const radiusPx = Math.max(item.kind === 'plant' ? 2 : 3, radiusM * transform.scale);
-  const base = worldToScreen(transform, projectGround(point));
-  const crownZ = crownCenterWorldZ(heightM, radiusM);
-  const crown = screenPoint(transform, point, crownZ);
-  const shadowRx = Math.max(radiusPx * 0.9, 2.5);
-  const shadowRy = Math.max(radiusPx * 0.38, 1.4);
+  const verticalRadiusM = Math.min(radiusM, heightM * CANOPY_VERTICAL_RATIO);
+  const crownCenterZ = heightM - verticalRadiusM;
+  const crownCentreWorld: Vec3 = { x: item.x, y: item.y, z: crownCenterZ };
+  const crown = screenPoint(transform, camera, crownCentreWorld);
+  const pixelsPerMetre = transform.scale * projectedScaleAt(camera, crownCentreWorld);
+  const minRadiusPx = item.kind === 'tree' ? MIN_TREE_RADIUS_PX : MIN_PLANT_RADIUS_PX;
+  const minVerticalPx =
+    item.kind === 'tree' ? MIN_TREE_VERTICAL_PX : MIN_PLANT_VERTICAL_PX;
+  // Silhouette support of a horizontal/vertical ellipsoid along camera-up.
+  const upHorizontal = Math.hypot(camera.up.x, camera.up.y);
+  const silhouetteVerticalRadiusM = Math.hypot(
+    radiusM * upHorizontal,
+    verticalRadiusM * camera.up.z,
+  );
+  const cx = crown.x;
+  const cy = crown.y;
+  const rx = Math.max(minRadiusPx, radiusM * pixelsPerMetre);
+  const ry = Math.max(minVerticalPx, silhouetteVerticalRadiusM * pixelsPerMetre);
   const highlight = mixHex(meta.fill, HIGHLIGHT_WHITE, item.kind === 'tree' ? 0.28 : 0.32);
 
-  if (item.kind === 'tree') {
-    return {
-      node: (
-        <>
-          <ellipse
-            cx={base.x + SCREEN_OFFSET_X}
-            cy={base.y + SCREEN_OFFSET_Y - 1}
-            rx={shadowRx}
-            ry={shadowRy}
-            fill={SHADOW_FILL}
-          />
-          <line
-            x1={base.x}
-            y1={base.y}
-            x2={crown.x}
-            y2={crown.y + radiusPx * 0.3}
-            stroke={TRUNK_COLOR}
-            strokeWidth={Math.max(2, radiusPx * 0.24)}
-            strokeLinecap="round"
-          />
-          <circle cx={crown.x} cy={crown.y} r={radiusPx} fill={meta.fill} stroke={meta.color} strokeWidth={1.75} />
-          <circle
-            cx={crown.x - radiusPx * 0.28}
-            cy={crown.y - radiusPx * 0.3}
-            r={Math.max(radiusPx * 0.38, 0.8)}
-            fill={highlight}
-            fillOpacity={0.7}
-          />
-        </>
-      ),
-      outline: { kind: 'circle', cx: crown.x, cy: crown.y, r: radiusPx + 3 },
-      label: selected ? labelNode(item.label, crown.x, crown.y - radiusPx - 9) : undefined,
-    };
-  }
-
-  return {
-    node: (
-      <>
-        <ellipse
-          cx={base.x + SCREEN_OFFSET_X * 0.7}
-          cy={base.y + SCREEN_OFFSET_Y * 0.7}
-          rx={shadowRx}
-          ry={shadowRy}
-          fill={SHADOW_FILL}
-        />
-        <circle cx={crown.x} cy={crown.y} r={radiusPx} fill={meta.fill} stroke={meta.color} strokeWidth={1.4} />
-        <circle
-          cx={crown.x - radiusPx * 0.26}
-          cy={crown.y - radiusPx * 0.28}
-          r={Math.max(radiusPx * 0.35, 0.6)}
-          fill={highlight}
-          fillOpacity={0.7}
-        />
-      </>
+  const shadowDrift = shadowOffset(crownCenterZ * TREE_SHADOW_HEIGHT_RATIO);
+  const shadowCenter = { x: item.x + shadowDrift.x, y: item.y + shadowDrift.y };
+  const shadowRadius =
+    radiusM * (item.kind === 'tree' ? TREE_SHADOW_RADIUS_RATIO : PLANT_SHADOW_RADIUS_RATIO);
+  const shadowPath = closedPath(
+    groundCirclePoints(shadowCenter, shadowRadius, SHADOW_CIRCLE_SEGMENTS).map((point) =>
+      screenGround(transform, camera, point),
     ),
-    outline: { kind: 'circle', cx: crown.x, cy: crown.y, r: radiusPx + 2.6 },
-    label: selected ? labelNode(item.label, crown.x, crown.y - radiusPx - 8) : undefined,
+  );
+  const base = screenGround(transform, camera, { x: item.x, y: item.y });
+  const trunkWidth = Math.max(
+    MIN_TRUNK_WIDTH_PX,
+    Math.min(
+      MAX_TRUNK_WIDTH_PX,
+      radiusM *
+        TREE_TRUNK_RADIUS_RATIO *
+        transform.scale *
+        projectedScaleAt(camera, { x: item.x, y: item.y, z: 0 }),
+    ),
+  );
+  const highlightRx = Math.max(rx * 0.36, 0.7);
+  const highlightRy = Math.max(ry * 0.34, 0.5);
+
+  const node = (
+    <>
+      <path d={shadowPath} fill={SHADOW_FILL} />
+      {item.kind === 'tree' && (
+        <line
+          x1={base.x}
+          y1={base.y}
+          x2={crown.x}
+          y2={crown.y}
+          stroke={TRUNK_COLOR}
+          strokeWidth={trunkWidth}
+          strokeLinecap="round"
+        />
+      )}
+      <ellipse
+        cx={cx}
+        cy={cy}
+        rx={rx}
+        ry={ry}
+        fill={meta.fill}
+        stroke={meta.color}
+        strokeWidth={item.kind === 'tree' ? 1.75 : 1.4}
+      />
+      <ellipse
+        cx={cx - rx * 0.28}
+        cy={cy - ry * 0.3}
+        rx={highlightRx}
+        ry={highlightRy}
+        fill={highlight}
+        fillOpacity={0.7}
+      />
+    </>
+  );
+  return {
+    node,
+    outline: { kind: 'ellipse', cx, cy, rx: rx + 3, ry: ry + 3 },
+    label: selected ? labelNode(item.label, cx, cy - ry - 9) : undefined,
   };
 }
 
@@ -326,14 +387,39 @@ function drawFenceItem(
   ctx: RenderContext,
 ): { node: ReactNode; outline: Outline; label?: ReactNode } {
   const meta = ITEM_META[item.kind];
-  const transform = ctx.transform;
+  const { transform, camera } = ctx;
   const [startWorld, endWorld] = fenceEndpoints(item);
-  const groundStart = screenPoint(transform, startWorld, 0);
-  const groundEnd = screenPoint(transform, endWorld, 0);
-  const topStart = screenPoint(transform, startWorld, FENCE_HEIGHT_M);
-  const topEnd = screenPoint(transform, endWorld, FENCE_HEIGHT_M);
-  const midStart = screenPoint(transform, startWorld, FENCE_HEIGHT_M * FENCE_MID_RAIL_FRACTION);
-  const midEnd = screenPoint(transform, endWorld, FENCE_HEIGHT_M * FENCE_MID_RAIL_FRACTION);
+  const groundStart = screenGround(transform, camera, startWorld);
+  const groundEnd = screenGround(transform, camera, endWorld);
+  const topStart = screenPoint(transform, camera, {
+    x: startWorld.x,
+    y: startWorld.y,
+    z: FENCE_HEIGHT_M,
+  });
+  const topEnd = screenPoint(transform, camera, {
+    x: endWorld.x,
+    y: endWorld.y,
+    z: FENCE_HEIGHT_M,
+  });
+  const midStart = screenPoint(transform, camera, {
+    x: startWorld.x,
+    y: startWorld.y,
+    z: FENCE_HEIGHT_M * FENCE_MID_RAIL_FRACTION,
+  });
+  const midEnd = screenPoint(transform, camera, {
+    x: endWorld.x,
+    y: endWorld.y,
+    z: FENCE_HEIGHT_M * FENCE_MID_RAIL_FRACTION,
+  });
+  const fenceShadow = shadowOffset(FENCE_HEIGHT_M);
+  const shadowStart = screenGround(transform, camera, {
+    x: startWorld.x + fenceShadow.x,
+    y: startWorld.y + fenceShadow.y,
+  });
+  const shadowEnd = screenGround(transform, camera, {
+    x: endWorld.x + fenceShadow.x,
+    y: endWorld.y + fenceShadow.y,
+  });
   const postCount = Math.max(
     2,
     Math.min(FENCE_MAX_POSTS, Math.round(item.lengthM / FENCE_POST_SPACING_M) + 1),
@@ -345,8 +431,8 @@ function drawFenceItem(
       x: startWorld.x + (endWorld.x - startWorld.x) * t,
       y: startWorld.y + (endWorld.y - startWorld.y) * t,
     };
-    const base = screenPoint(transform, point, 0);
-    const top = screenPoint(transform, point, FENCE_HEIGHT_M);
+    const base = screenGround(transform, camera, point);
+    const top = screenPoint(transform, camera, { x: point.x, y: point.y, z: FENCE_HEIGHT_M });
     posts.push(
       <line
         key={`post-${i}`}
@@ -362,18 +448,18 @@ function drawFenceItem(
   }
   const midPoint = {
     x: (topStart.x + topEnd.x) / 2,
-    y: (topStart.y + topEnd.y) / 2 - 9,
+    y: (topStart.y + topEnd.y) / 2 - FENCE_LABEL_OFFSET_PX,
   };
   return {
     node: (
       <>
         <line
-          x1={groundStart.x + SCREEN_OFFSET_X}
-          y1={groundStart.y + SCREEN_OFFSET_Y}
-          x2={groundEnd.x + SCREEN_OFFSET_X}
-          y2={groundEnd.y + SCREEN_OFFSET_Y}
+          x1={shadowStart.x}
+          y1={shadowStart.y}
+          x2={shadowEnd.x}
+          y2={shadowEnd.y}
           stroke={SHADOW_STROKE}
-          strokeWidth={4}
+          strokeWidth={3.5}
           strokeLinecap="round"
         />
         {posts}
@@ -404,8 +490,9 @@ function drawFenceItem(
 }
 
 /**
- * Illustrated 2.5D view of the same plot and items. Pure SVG in screen pixels, so it can
- * be shared by the live canvas and the exported image. No filters, shading or true 3D.
+ * 3D perspective illustration of the same plot and items. Pure SVG in screen pixels,
+ * rendered with a lightweight custom orbit camera so it can be shared by the live
+ * canvas, exported images and print sheets without a 3D engine dependency.
  */
 export function PerspectiveScene({
   geometry,
@@ -413,19 +500,21 @@ export function PerspectiveScene({
   fit,
   unit,
   transform,
+  camera,
   selectedId = null,
   selectedIds,
   interactive = false,
   onItemPointerDown,
 }: PerspectiveSceneProps) {
   const activeSelection = new Set(selectedIds ?? (selectedId ? [selectedId] : []));
-  const plotGround = geometry.vertices.map((vertex) => worldToScreen(transform, projectGround(vertex)));
+  const plotGround = geometry.vertices.map((vertex) => screenGround(transform, camera, vertex));
   const plotPath = closedPath(plotGround);
-  const centroidScreen = worldToScreen(transform, projectGround(polygonCentroid(geometry.vertices)));
+  const centroidScreen = screenGround(transform, camera, polygonCentroid(geometry.vertices));
 
-  const ascendingDepth = sortFarToNear(items, (item) => depthOf({ x: item.x, y: item.y }));
+  const ascendingDepth = sortFarToNear(items, (item) => depthOf(camera, { x: item.x, y: item.y }));
   const ctx: RenderContext = {
     transform,
+    camera,
     heightCache: new Map(
       ascendingDepth.map((item) => [item.id, itemHeightM(item, unit)] as const),
     ),
@@ -454,17 +543,32 @@ export function PerspectiveScene({
     if (canDrag) {
       if (item.shape === 'line') {
         const [worldStart, worldEnd] = fenceEndpoints(item);
-        const a = worldToScreen(transform, projectGround(worldStart));
-        const b = worldToScreen(transform, projectGround(worldEnd));
+        const a = screenGround(transform, camera, worldStart);
+        const b = screenGround(transform, camera, worldEnd);
         hitNode = (
-          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={20} strokeLinecap="round" />
+          <line
+            x1={a.x}
+            y1={a.y}
+            x2={b.x}
+            y2={b.y}
+            stroke="transparent"
+            strokeWidth={20}
+            strokeLinecap="round"
+          />
         );
       } else {
         const hitPath = closedPath(
-          footprintPolygon(item).map((point) => worldToScreen(transform, projectGround(point))),
+          footprintPolygon(item).map((point) => screenGround(transform, camera, point)),
         );
         hitNode = (
-          <path d={hitPath} fill="transparent" stroke="transparent" strokeWidth={18} strokeLinejoin="round" pointerEvents="all" />
+          <path
+            d={hitPath}
+            fill="transparent"
+            stroke="transparent"
+            strokeWidth={18}
+            strokeLinejoin="round"
+            pointerEvents="all"
+          />
         );
       }
     }

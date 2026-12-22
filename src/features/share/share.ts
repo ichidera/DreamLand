@@ -33,7 +33,7 @@ export function buildShareSummary({
   ).join(' · ');
   const viewLabel =
     viewMode === 'perspective'
-      ? 'Perspective illustration (not to scale)'
+      ? '3D illustration (not to scale)'
       : 'Flat plan to scale';
   return [
     `${name} — DreamLand layout`,

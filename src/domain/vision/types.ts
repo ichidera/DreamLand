@@ -28,7 +28,7 @@ export interface RectItem extends ItemBase {
   depthM: number;
   /** Counter-clockwise rotation in degrees, viewed north-up. */
   rotationDeg: number;
-  /** Building height in metres; only used by the perspective illustration. */
+  /** Building height in metres; only used by the 3D illustration. */
   heightM?: number;
 }
 
@@ -36,7 +36,7 @@ export interface CircleItem extends ItemBase {
   kind: CircleKind;
   shape: 'circle';
   diameterM: number;
-  /** Tree or plant height in metres; only used by the perspective illustration. */
+  /** Tree or plant height in metres; only used by the 3D illustration. */
   heightM?: number;
 }
 
@@ -303,7 +303,7 @@ export function roundPosition(value: number): number {
 export const MIN_ITEM_SIZE_M = 0.05;
 /** Smallest height the inspector will accept for buildings/trees/plants. */
 export const MIN_ITEM_HEIGHT_M = 0.2;
-/** Height used to draw the simple illustrated fence in the perspective view. */
+/** Height used to draw the simple illustrated fence in the 3D view. */
 export const FENCE_HEIGHT_M = 1.1;
 
 export type VisionItemPatch = Partial<{

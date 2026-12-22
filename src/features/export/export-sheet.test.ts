@@ -34,6 +34,34 @@ describe('ExportSheet', () => {
     expect(markup).toContain(DISCLAIMER_TEXT);
   });
 
+  it('renders the 3D illustration with its not-to-scale note', () => {
+    const items = [
+      createItem('building', 'm', { x: 20, y: 15 }, 'Family house'),
+      createItem('tree', 'm', { x: 34, y: 10 }, 'Mango tree'),
+      createItem('pool', 'm', { x: 35, y: 22 }, 'Pool'),
+      createItem('fence', 'm', { x: 25, y: 5 }, 'Garden fence'),
+    ];
+    const fit = computeFit(PLOT, items);
+    const markup = renderToStaticMarkup(
+      createElement(ExportSheet, {
+        plotName: 'My plot',
+        geometry: PLOT,
+        items,
+        fit,
+        unit: 'm',
+        dateLabel: '21 Dec 2026',
+        viewMode: 'perspective',
+        cameraAngles: { yawDeg: 120, pitchDeg: 50 },
+      }),
+    );
+    expect(markup).toContain('3D illustration (not to scale)');
+    expect(markup).toContain('3D view is an illustration only');
+    expect(markup).toContain('Family house · House');
+    expect(markup).toContain('Mango tree · Tree');
+    expect(markup).toContain('Garden fence · Fence');
+    expect(markup).toContain(DISCLAIMER_TEXT);
+  });
+
   it('prints the estimate note alongside the sheet when the outline was estimated', () => {
     const fit = computeFit(PLOT, []);
     const note = 'Estimated shape: check this outline against your plan.';

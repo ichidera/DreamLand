@@ -20,9 +20,13 @@ import { PlotScene } from './PlotScene';
 import { FONT_SANS, PLOT_COLORS } from './plot-style';
 import { PerspectiveScene } from './projection/PerspectiveScene';
 import {
+  createOrbitCamera,
+  DEFAULT_CAMERA_ANGLES,
   fitPerspectiveView,
+  orbitAnglesByDrag,
   projectGround,
   unprojectGround,
+  type CameraAngles,
   type PlotViewMode,
 } from './projection/project';
 import { ScaleBar } from './ScaleBar';
@@ -72,6 +76,9 @@ export interface PlotCanvasProps {
   selectedId?: string | null;
   selectedIds?: string[];
   viewMode?: PlotViewMode;
+  /** Orbit angles for the 3D illustration view. */
+  cameraAngles?: CameraAngles;
+  onCameraChange?: (angles: CameraAngles) => void;
   onSelectItem?: (id: string | null, options?: { additive?: boolean }) => void;
   onMoveItems?: (updates: Array<{ id: string; x: number; y: number }>) => void;
   onUpdateItem?: (id: string, patch: VisionItemPatch) => void;
@@ -133,6 +140,13 @@ interface PinchState {
   startView: CanvasViewState;
 }
 
+interface OrbitState {
+  pointerId: number;
+  lastX: number;
+  lastY: number;
+  angles: CameraAngles;
+}
+
 interface PointerPoint {
   x: number;
   y: number;
@@ -148,6 +162,8 @@ export function PlotCanvas({
   selectedId = null,
   selectedIds,
   viewMode = 'flat',
+  cameraAngles = DEFAULT_CAMERA_ANGLES,
+  onCameraChange,
   onSelectItem,
   onMoveItems,
   onUpdateItem,
@@ -166,6 +182,7 @@ export function PlotCanvas({
   const pointersRef = useRef<Map<number, PointerPoint>>(new Map());
   const panRef = useRef<PanState | null>(null);
   const pinchRef = useRef<PinchState | null>(null);
+  const orbitRef = useRef<OrbitState | null>(null);
   const coarsePointer = useCoarsePointer();
   const [viewState, setViewState] = useState<CanvasViewState>(DEFAULT_CANVAS_VIEW);
   const [guides, setGuides] = useState<SnapGuides>({ x: null, y: null });
@@ -181,19 +198,24 @@ export function PlotCanvas({
     [fit, geometry, safeItems],
   );
   const isPerspective = viewMode === 'perspective';
+  const camera = useMemo(
+    () => createOrbitCamera(geometry.vertices, cameraAngles),
+    [cameraAngles, geometry.vertices],
+  );
   const baseTransform: ViewTransform | null = useMemo(
     () =>
       width > 0 && height > 0
         ? isPerspective
           ? fitPerspectiveView(
               geometry.vertices,
+              camera,
               width,
               height,
               padding + PERSPECTIVE_EXTRA_PADDING_PX,
             )
           : fitView(geometry.vertices, width, height, padding)
         : null,
-    [geometry, height, isPerspective, padding, width],
+    [camera, geometry.vertices, height, isPerspective, padding, width],
   );
   const transform = useMemo(
     () =>
@@ -340,12 +362,23 @@ export function PlotCanvas({
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     capturePointer(event.pointerId);
     if (pointers.size === 1) {
-      panRef.current = {
-        pointerId: event.pointerId,
-        lastX: event.clientX,
-        lastY: event.clientY,
-      };
       pinchRef.current = null;
+      if (isPerspective) {
+        panRef.current = null;
+        orbitRef.current = {
+          pointerId: event.pointerId,
+          lastX: event.clientX,
+          lastY: event.clientY,
+          angles: cameraAngles,
+        };
+      } else {
+        orbitRef.current = null;
+        panRef.current = {
+          pointerId: event.pointerId,
+          lastX: event.clientX,
+          lastY: event.clientY,
+        };
+      }
       return;
     }
     if (pointers.size === 2) {
@@ -353,6 +386,7 @@ export function PlotCanvas({
       const [firstId, first] = entries[0]!;
       const [secondId, second] = entries[1]!;
       panRef.current = null;
+      orbitRef.current = null;
       pinchRef.current = {
         pointerIds: [firstId, secondId],
         startDistance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
@@ -384,11 +418,12 @@ export function PlotCanvas({
       markInteractionStarted(drag);
       let rawPrimary: Vec2;
       if (drag.perspective) {
-        const startProjected = projectGround({ x: drag.primaryX, y: drag.primaryY });
-        rawPrimary = unprojectGround({
+        const startProjected = projectGround(camera, { x: drag.primaryX, y: drag.primaryY });
+        const unprojected = unprojectGround(camera, {
           x: startProjected.x + dx / drag.scale,
           y: startProjected.y - dy / drag.scale,
         });
+        rawPrimary = unprojected ?? { x: drag.primaryX, y: drag.primaryY };
       } else {
         rawPrimary = { x: drag.primaryX + dx / drag.scale, y: drag.primaryY - dy / drag.scale };
       }
@@ -432,6 +467,20 @@ export function PlotCanvas({
     const pointers = pointersRef.current;
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    const orbit = orbitRef.current;
+    if (orbit && orbit.pointerId === event.pointerId && isPerspective) {
+      const dx = event.clientX - orbit.lastX;
+      const dy = event.clientY - orbit.lastY;
+      orbit.lastX = event.clientX;
+      orbit.lastY = event.clientY;
+      if (dx !== 0 || dy !== 0) {
+        const next = orbitAnglesByDrag(orbit.angles, dx, dy);
+        orbit.angles = next;
+        onCameraChange?.(next);
+      }
+      return;
+    }
 
     const pinch = pinchRef.current;
     if (pinch && pointers.size >= 2) {
@@ -490,14 +539,27 @@ export function PlotCanvas({
       if (remaining.length === 0) {
         panRef.current = null;
         pinchRef.current = null;
+        orbitRef.current = null;
       } else if (remaining.length === 1) {
         const [pointerId, point] = remaining[0]!;
-        panRef.current = { pointerId, lastX: point.x, lastY: point.y };
         pinchRef.current = null;
+        if (isPerspective) {
+          panRef.current = null;
+          orbitRef.current = {
+            pointerId,
+            lastX: point.x,
+            lastY: point.y,
+            angles: cameraAngles,
+          };
+        } else {
+          orbitRef.current = null;
+          panRef.current = { pointerId, lastX: point.x, lastY: point.y };
+        }
       } else {
         const entries = [...pointersRef.current.entries()];
         const [firstId, first] = entries[0]!;
         const [secondId, second] = entries[1]!;
+        orbitRef.current = null;
         pinchRef.current = {
           pointerIds: [firstId, secondId],
           startDistance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
@@ -521,11 +583,19 @@ export function PlotCanvas({
     );
   };
 
-  const resetView = () => setViewState(DEFAULT_CANVAS_VIEW);
+  const resetView = () => {
+    setViewState(DEFAULT_CANVAS_VIEW);
+    if (isPerspective) onCameraChange?.(DEFAULT_CAMERA_ANGLES);
+  };
+  const isDefaultCamera =
+    !isPerspective ||
+    (Math.abs(cameraAngles.yawDeg - DEFAULT_CAMERA_ANGLES.yawDeg) < ZOOM_EPSILON &&
+      Math.abs(cameraAngles.pitchDeg - DEFAULT_CAMERA_ANGLES.pitchDeg) < ZOOM_EPSILON);
   const isDefaultView =
     Math.abs(viewState.zoom - 1) < ZOOM_EPSILON &&
     Math.abs(viewState.panX) < ZOOM_EPSILON &&
-    Math.abs(viewState.panY) < ZOOM_EPSILON;
+    Math.abs(viewState.panY) < ZOOM_EPSILON &&
+    isDefaultCamera;
 
   const perspectiveTagTop = height - PERSPECTIVE_TAG_HEIGHT_PX - PERSPECTIVE_TAG_OFFSET_Y_PX;
 
@@ -566,7 +636,7 @@ export function PlotCanvas({
           role="img"
           aria-label={
             isPerspective
-              ? 'Illustrated perspective view of the plot; switch to flat view for scale'
+              ? '3D illustration of the plot; drag empty space to orbit; switch to flat view for scale'
               : measuring
                 ? 'Plot drawn to scale, north up. Measure mode: click two points to see the distance between them.'
                 : 'Plot drawn to scale, north up'
@@ -584,6 +654,7 @@ export function PlotCanvas({
               fit={effectiveFit}
               unit={unit}
               transform={transform}
+              camera={camera}
               selectedIds={activeSelection}
               interactive={interactive && Boolean(onMoveItems) && !measuring}
               onItemPointerDown={onMoveItems ? handleItemPointerDown : undefined}
@@ -623,7 +694,7 @@ export function PlotCanvas({
                 fontWeight={600}
                 fill={PLOT_COLORS.ink}
               >
-                Perspective illustration · not to scale
+                3D view · illustration, not to scale
               </text>
             </g>
           ) : (
@@ -788,7 +859,7 @@ export function PlotCanvas({
             className="canvas-zoom-btn canvas-zoom-reset"
             onClick={resetView}
             disabled={isDefaultView}
-            aria-label="Reset zoom and pan"
+            aria-label="Reset view"
             data-testid="zoom-reset"
           >
             Reset

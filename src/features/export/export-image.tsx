@@ -3,7 +3,7 @@ import type { PlotGeometry } from '../../domain/survey/traverse';
 import type { LengthUnit } from '../../domain/units/units';
 import type { FitSummary } from '../../domain/vision/fit';
 import type { VisionItem } from '../../domain/vision/types';
-import type { PlotViewMode } from '../plot-view/projection/project';
+import type { CameraAngles, PlotViewMode } from '../plot-view/projection/project';
 import { downloadBlob, slugify } from '../../ui/download';
 import { EXPORT_HEIGHT, EXPORT_WIDTH, ExportSheet } from './ExportSheet';
 
@@ -27,6 +27,7 @@ export interface ExportInput {
   fit: FitSummary;
   unit: LengthUnit;
   viewMode?: PlotViewMode;
+  cameraAngles?: CameraAngles;
   shapeNote?: string | null;
 }
 

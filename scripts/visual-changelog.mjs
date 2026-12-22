@@ -9,7 +9,7 @@
  * The capture covers entry, owner-selected crop reading on the synthetic sample
  * plan beside the assignment table, the flat workspace, resize handles,
  * workspace zoom/pan, side-by-side saved-layout comparison, local sharing, the
- * 2.5D illustration view and both export styles.
+ * 3D illustration view and both export styles.
  *
  * Usage:
  *   npm run visual:changelog -- v0.4.0
@@ -182,6 +182,8 @@ async function main() {
     const shot = async (index, label, options = {}) => {
       const name = fileName(index, label);
       const target = path.join(OUT_DIR, name);
+      // Full-page captures should not stitch fixed elements at an old scroll position.
+      if (options.fullPage) await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: target, ...options });
       written.push(name);
       console.log(`captured  ${name}`);
@@ -310,7 +312,7 @@ async function main() {
     await page.getByTestId('share-close').click();
     await page.waitForTimeout(100);
 
-    // 10 — Flat export (downloaded before the perspective capture, keeping the
+    // 10 — Flat export (downloaded before the 3D capture, keeping the
     // numbered story in view order).
     const flatDownloadPromise = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('download-image').click();
@@ -320,20 +322,20 @@ async function main() {
     written.push(flatExportName);
     console.log(`exported  ${flatExportName}  (suggested: ${flatDownload.suggestedFilename()})`);
 
-    // 09 — Perspective illustration view (not to scale).
-    await page.getByRole('button', { name: 'Perspective' }).click();
+    // 09 — 3D perspective illustration view (not to scale).
+    await page.getByRole('button', { name: '3D', exact: true }).click();
     await page.waitForTimeout(300);
-    await shot(9, 'perspective', { fullPage: true });
+    await shot(9, '3d', { fullPage: true });
 
-    // 11 — Perspective export, with the illustration note baked in.
-    const perspectiveDownloadPromise = page.waitForEvent('download', { timeout: 15_000 });
+    // 11 — 3D export, with the illustration note baked in.
+    const view3dDownloadPromise = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('download-image').click();
-    const perspectiveDownload = await perspectiveDownloadPromise;
-    const perspectiveExportName = fileName(11, 'export-perspective');
-    await perspectiveDownload.saveAs(path.join(OUT_DIR, perspectiveExportName));
-    written.push(perspectiveExportName);
+    const view3dDownload = await view3dDownloadPromise;
+    const view3dExportName = fileName(11, 'export-3d');
+    await view3dDownload.saveAs(path.join(OUT_DIR, view3dExportName));
+    written.push(view3dExportName);
     console.log(
-      `exported  ${perspectiveExportName}  (suggested: ${perspectiveDownload.suggestedFilename()})`,
+      `exported  ${view3dExportName}  (suggested: ${view3dDownload.suggestedFilename()})`,
     );
 
     if (pageErrors.length > 0) {

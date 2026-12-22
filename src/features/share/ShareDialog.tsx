@@ -9,7 +9,7 @@ import {
   renderPlotPng,
   type ExportInput,
 } from '../export/export-image';
-import type { PlotViewMode } from '../plot-view/projection/project';
+import type { CameraAngles, PlotViewMode } from '../plot-view/projection/project';
 import { Notice } from '../../ui/Notice';
 import { ModalShell } from '../../ui/ModalShell';
 import { buildShareSummary } from './share';
@@ -32,6 +32,7 @@ export interface ShareDialogProps {
   fit: FitSummary;
   unit: LengthUnit;
   viewMode: PlotViewMode;
+  cameraAngles?: CameraAngles;
   shapeNote?: string | null;
   onClose: () => void;
 }
@@ -48,13 +49,14 @@ export function ShareDialog({
   fit,
   unit,
   viewMode,
+  cameraAngles,
   shapeNote = null,
   onClose,
 }: ShareDialogProps) {
   const safeName = plotName.trim() || 'My plot';
   const exportInput = useMemo<ExportInput>(
-    () => ({ plotName: safeName, geometry, items, fit, unit, viewMode, shapeNote }),
-    [safeName, geometry, items, fit, unit, viewMode, shapeNote],
+    () => ({ plotName: safeName, geometry, items, fit, unit, viewMode, cameraAngles, shapeNote }),
+    [safeName, geometry, items, fit, unit, viewMode, cameraAngles, shapeNote],
   );
   const filename = useMemo(() => exportFileName(safeName), [safeName]);
   const summary = useMemo(

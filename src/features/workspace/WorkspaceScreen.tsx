@@ -12,7 +12,11 @@ import { SavedLayoutsPanel } from '../layouts/SavedLayouts';
 import type { SavedLayout } from '../layouts/layout-storage';
 import type { ProjectFile } from '../layouts/project-file';
 import { PlotCanvas } from '../plot-view/PlotCanvas';
-import type { PlotViewMode } from '../plot-view/projection/project';
+import {
+  DEFAULT_CAMERA_ANGLES,
+  type CameraAngles,
+  type PlotViewMode,
+} from '../plot-view/projection/project';
 import { FitPanel } from './FitPanel';
 import { ItemInspector } from './ItemInspector';
 import { ItemPalette } from './ItemPalette';
@@ -22,7 +26,7 @@ import { StarterLayoutsPanel } from './StarterLayoutsPanel';
 
 const VIEW_MODE_OPTIONS = [
   { value: 'flat' as const, label: 'Flat' },
-  { value: 'perspective' as const, label: 'Perspective' },
+  { value: 'perspective' as const, label: '3D' },
 ];
 
 const WORKSPACE_HELP_KEY = 'dreamland.workspaceHelp.v1';
@@ -121,7 +125,12 @@ export function WorkspaceScreen({
   const [measureMode, setMeasureMode] = useState(false);
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [showHelp, setShowHelp] = useState(readHelpVisible);
+  const [cameraAngles, setCameraAngles] = useState<CameraAngles>(DEFAULT_CAMERA_ANGLES);
   const fit = useMemo(() => computeFit(geometry, items), [geometry, items]);
+  const geometryKey = useMemo(
+    () => geometry.vertices.map((vertex) => `${vertex.x.toFixed(4)},${vertex.y.toFixed(4)}`).join(';'),
+    [geometry.vertices],
+  );
   const selectedItems = useMemo(
     () => items.filter((item) => selectedIds.includes(item.id)),
     [items, selectedIds],
@@ -133,6 +142,10 @@ export function WorkspaceScreen({
     if (isPerspective && measureMode) setMeasureMode(false);
   }, [isPerspective, measureMode]);
 
+  useEffect(() => {
+    setCameraAngles(DEFAULT_CAMERA_ANGLES);
+  }, [geometryKey]);
+
   const handleDownloadImage = () => {
     void import('../export/export-image')
       .then(({ downloadPlotImage }) =>
@@ -143,6 +156,7 @@ export function WorkspaceScreen({
           fit,
           unit,
           viewMode,
+          cameraAngles,
           shapeNote,
         }),
       )
@@ -175,7 +189,7 @@ export function WorkspaceScreen({
   const canvasHint = measureMode
     ? 'Measure: click or tap two points on the plot to see the distance between them. Click again to start a new measurement.'
     : isPerspective
-      ? 'Perspective is an illustration · drag items along the ground · scroll or pinch to zoom · drag empty space to pan'
+      ? '3D illustration · drag empty space to orbit · drag items along the ground · scroll or pinch to zoom'
       : multiSelectMode
         ? 'Select many is on: tap items to add or remove them. Press and drag a selected item to move the group together.'
         : 'Drag items to move · corner handles resize · scroll or pinch to zoom · drag empty space to pan';
@@ -248,6 +262,10 @@ export function WorkspaceScreen({
                 <li>
                   <strong>Measure</strong> shows the distance between two points you tap. <strong>Snapping
                   guides</strong> help things line up as you drag.
+                </li>
+                <li>
+                  Switch to <strong>3D</strong> for a perspective illustration; drag empty space there to
+                  orbit or tilt it. Flat view stays the source of truth for scale and fit checks.
                 </li>
                 <li>
                   Your work saves in this browser automatically. Use <strong>Export project file</strong> on
@@ -384,6 +402,8 @@ export function WorkspaceScreen({
                 showEdgeLabels={showEdgeLabels}
                 selectedIds={selectedIds}
                 viewMode={viewMode}
+                cameraAngles={cameraAngles}
+                onCameraChange={setCameraAngles}
                 onSelectItem={onSelect}
                 onMoveItems={onMoveItems}
                 onUpdateItem={onUpdateItem}
@@ -463,6 +483,7 @@ export function WorkspaceScreen({
               fit={fit}
               unit={unit}
               viewMode={viewMode}
+              cameraAngles={cameraAngles}
               shapeNote={shapeNote}
               onClose={() => setShareOpen(false)}
             />
@@ -476,6 +497,7 @@ export function WorkspaceScreen({
         fit={fit}
         unit={unit}
         viewMode={viewMode}
+        cameraAngles={cameraAngles}
         shapeNote={shapeNote}
       />
     </>

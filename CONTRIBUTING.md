@@ -4,7 +4,7 @@ Thanks for helping landowners see their vision for their land. Contributions of 
 
 ## Ground rules
 
-1. **Be honest about precision.** Never hide a closure error, area mismatch or out-of-bound footprint. If a calculation is approximate (for example circles approximated as 64-gons, or a quadrilateral estimated from sides and area), show or document the approximation. The perspective view is an illustration only; it must never imply scale or feed fit calculations.
+1. **Be honest about precision.** Never hide a closure error, area mismatch or out-of-bound footprint. If a calculation is approximate (for example circles approximated as 64-gons, or a quadrilateral estimated from sides and area), show or document the approximation. The 3D view is a perspective illustration only; it must never imply scale or feed fit calculations.
 2. **Keep the mandatory notice.** Every screen that shows a plot, every import/workspace dialog that previews one, and every exported image must carry: *"For visualization only. Confirm boundaries with a licensed surveyor."* It lives in `src/domain/survey/disclaimer.ts`.
 3. **Protect privacy.** Real survey plans carry names, seals, registration numbers and addresses. Never commit real plans, screenshots of real plans, extracted coordinates from real plans, or personal data. Demo plots and the sample import plan must be original and synthetic (see `src/domain/survey/demo-surveys.ts` and `public/sample-plans/`). Keep local reference material in a gitignored folder such as `survey-samples/`.
 4. **Keep the photo reader local and honest.** OCR assets are copied from installed npm packages into gitignored `public/ocr/` at `postinstall`; never add a CDN or runtime download, never upload a photo, and never auto-place an OCR reading. Candidates are suggestions the owner explicitly assigns and can edit. Unreadable values stay blank and are flagged. The optional corrections log must remain off by default and local-only.
@@ -33,7 +33,7 @@ npm run build       # typecheck + production build
 ## Project map
 
 - `src/domain/` — pure TypeScript, **no React or DOM imports**. Unit conversion, geometry, bearing parsing, traverse solving, draft evaluation, photo-reading candidates/import contracts, fit checks and resize geometry live here, with tests next to the code (`*.test.ts`).
-- `src/features/` — UI features grouped by concern: `survey-entry`, `import` (experimental owner-selected crop reader with whole-page fallback, zoomable photo stage, tap-to-assign, optional corrections log), `plot-view` (including `projection/` for the 2.5D illustration), `workspace`, `export`, `layouts`.
+- `src/features/` — UI features grouped by concern: `survey-entry`, `import` (experimental owner-selected crop reader with whole-page fallback, zoomable photo stage, tap-to-assign, optional corrections log), `plot-view` (including `projection/` for the 3D perspective illustration), `workspace`, `export`, `layouts`.
 - `src/ui/` — small shared UI primitives.
 - `src/app/` — app shell, state and autosave wiring.
 - `src/styles/` — design tokens and base styles.

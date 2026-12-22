@@ -37,7 +37,7 @@ describe('share summary', () => {
     expect(text).toContain('Made locally with DreamLand — no data uploaded.');
   });
 
-  it('uses the plot fallback name, imperial units and perspective note', () => {
+  it('uses the plot fallback name, imperial units and 3D note', () => {
     const text = buildShareSummary({
       plotName: '   ',
       fit,
@@ -47,6 +47,6 @@ describe('share summary', () => {
     });
     expect(text.split('\n')[0]).toBe('My plot — DreamLand layout');
     expect(text).toContain('sq\u00A0ft');
-    expect(text).toContain('View: Perspective illustration (not to scale)');
+    expect(text).toContain('View: 3D illustration (not to scale)');
   });
 });

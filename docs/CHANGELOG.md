@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **True 3D perspective illustration view:** the workspace's **Flat | 3D** toggle now renders a real orbiting perspective camera instead of the fixed 2.5D depth squash (`projection/project.ts`). Drag empty space to orbit or tilt; scroll or pinch to zoom; **Reset** restores the default 35° yaw / 40° pitch view. Buildings are 3D prisms with camera-facing walls shaded by a fixed southwest sun, roofs and world-space convex-hull cast shadows; trees and plants are rounded canopy volumes with perspective-scaled ellipses, trunks and ground shadows; fences project posts and two rails at real fence height with cast shadows. True perspective foreshortening and depth sorting replace screen-space offsets; dragging items still unprojects pointer movement onto the flat ground plane through the orbit camera (`unprojectGround`), while fit checks, snapping, measuring, labels and handles stay in the flat view. The camera angles carry through PNG export, share preview/summary and the printable sheet. The renderer stays dependency-free SVG with no 3D engine or WebGL payload, so the production bundle grows by about 3 kB raw (~1.2 kB gzip). Copy is now explicitly **3D view · illustration, not to scale**.
 - **Simple plot entry is now the default:** owners pick a shape — **Rectangle** (two side lengths), **Four sides + area** (estimated outline), or **Draw** corners on a grid and type each real side length — with bearings/distances and corner coordinates kept under **Advanced (survey plan)**. Estimated shapes carry an estimate label and note through the editor, preview, workspace, share/PNG export and printable sheet (`simple-draft.ts`, `SimpleEntry.tsx`, `DrawGrid.tsx`, `shapeEstimateNote`). The four-sides-plus-area estimator now refines around the maximum-area peak so exact square inputs (for example four 20 m sides and 400 m²) resolve instead of missing the peak.
 - **Starter layouts, quick add and Option B:** editable starter layouts for a family home with garden, a small farm and rental plots (`starter-layouts.ts`, `StarterLayoutsPanel.tsx`); quick-add groups for a house + drive, garden corner and farm bed (`ItemPalette.tsx`); and **Copy current as Option B** with unique naming (`SavedLayouts.tsx`). Starter layouts replace canvas items as one undoable history step.
 - **Editing comforts:** undo/redo history (`useHistoryState`) with toolbar buttons and `Ctrl/Cmd+Z` / `Ctrl/Cmd+Y` / `Shift+Ctrl/Cmd+Z`; flat-view snapping to plot edges/corners and other items with alignment guides (`snap.ts`); a two-point measure tool showing distance and a live status message; **Select many** and Shift/Ctrl/Cmd multi-select with group move, duplicate, lock and remove; item lock that blocks drag/resize and disables geometry fields; and item rename. Delete/Backspace removes selected items outside text fields, and drag/resize operations are bracketed into single history entries.
@@ -23,10 +24,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The old **Perspective (2.5D)** view is now the **3D** view in the workspace toggle, canvas tag, hints, inspector height note, export subtitle/note and share summary. The 3D camera resets when the plot shape changes or **Reset** is pressed, and stays put while renaming the plot or switching between Flat and 3D.
 - Rotated photo views are fitted to the viewport without upscaling small images; nearest-point/tap boxes and drag boxes use display orientation then convert to source coordinates. The existing experimental label, local-only operation, owner confirmation and boundary notice are unchanged.
 - PNG/share exports now optionally include the shape-estimate note when the plot was entered as a four-sided sides+area estimate or grid sketch; the mandatory notice is unchanged.
 - The **Import project file** control is a real keyboard-focusable button triggering the local file input rather than a non-focusable label.
-- Unit tests extended to **21 files / 184 tests** (simple-draft shapes/units/estimate notes, project-file parse/serialize/merge, snapping, starter layouts and printable export sheet, plus updated existing tests). Desktop and mobile-viewport/touch-emulated browser smoke checks covered entry shapes and draw grid, starter/quick-add/Option B, undo/redo, snapping guides, measure, multi-select group drag, lock, rename, project export/import, PNG/print layout, pinch zoom, perspective and print PDF page count. **Manual testing on a physical phone was not performed.**
+- Unit tests extended to **21 files / 191 tests** (3D orbit projection, true perspective foreshortening, ground unprojection, orbit clamping, building face visibility/sun shading, convex-hull shadows and 3D export sheet, plus existing coverage for simple-draft shapes/units/estimate notes, project-file parse/serialize/merge, snapping, starter layouts and printable export sheet). Desktop browser smoke checks covered orbiting, Reset, 3D ground dragging (inspector coordinates verified before/after), 3D export and switching back to Flat. **Manual testing on a physical phone was not performed.**
+
+### Visual record
+
+Unreleased v0.5.0 capture set (`2026-12-22 09:54:55 UTC`), full index in [`docs/visual-changelog/README.md`](visual-changelog/README.md):
+
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_01-entry.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_02-entry-preview.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_03-import-photo.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_04-workspace.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_05-flat-resize.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_06-zoom-pan.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_07-compare.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_08-share.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_09-3d.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_10-export-sheet.png`
+- `docs/visual-changelog/v0.5.0_20261222T095455Z_11-export-3d.png`
 
 ### Planned
 
