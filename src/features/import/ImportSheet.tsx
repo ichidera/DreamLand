@@ -26,6 +26,7 @@ import {
   type SideRow,
 } from './assignment';
 import { makeCandidateCrop, recordCorrection } from './corrections';
+import { CORRECTION_STORAGE_FAILURE_MESSAGE } from '../../ui/storageMessages';
 import { createCropReader, type CropReader } from './reader/crop-ocr';
 import { isAcceptedImage, readPlanFromBitmap, type ReadProgress } from './reader/ocr';
 
@@ -95,6 +96,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   const [dragging, setDragging] = useState(false);
   const [correctionRevision, setCorrectionRevision] = useState(0);
   const [savedFlash, setSavedFlash] = useState<string | null>(null);
+  const [correctionStorageError, setCorrectionStorageError] = useState<string | null>(null);
   const [sampleLoading, setSampleLoading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -254,13 +256,12 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     if (!edited && !reclassified) return;
     const key = `${candidate.id}:${field}`;
     if (loggedCorrectionsRef.current.has(key)) return;
-    loggedCorrectionsRef.current.add(key);
     const image = imageRef.current;
     const crop =
       image && image.complete && image.naturalWidth > 0
         ? makeCandidateCrop(image, image.naturalWidth, image.naturalHeight, candidate.bbox)
         : null;
-    const saved = recordCorrection({
+    const result = recordCorrection({
       field,
       beforeText: candidate.originalText,
       afterText: candidate.text,
@@ -268,9 +269,18 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
       confidence: candidate.confidence,
       cropDataUrl: crop,
     });
-    if (saved && !silent) {
-      setCorrectionRevision((revision) => revision + 1);
-      showSavedFlash();
+    if (result.status === 'storage-error') {
+      setCorrectionStorageError(CORRECTION_STORAGE_FAILURE_MESSAGE);
+      setSavedFlash(null);
+      return;
+    }
+    loggedCorrectionsRef.current.add(key);
+    if (result.status === 'saved') {
+      setCorrectionStorageError(null);
+      if (!silent) {
+        setCorrectionRevision((revision) => revision + 1);
+        showSavedFlash();
+      }
     }
   };
 
@@ -853,6 +863,11 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                 {savedFlash && (
                   <p className="import-saved" role="status" data-testid="import-saved-flash">
                     {savedFlash}
+                  </p>
+                )}
+                {correctionStorageError && (
+                  <p className="import-storage-error" role="alert" data-testid="correction-storage-error">
+                    {correctionStorageError}
                   </p>
                 )}
               </section>

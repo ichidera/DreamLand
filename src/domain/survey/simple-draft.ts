@@ -70,8 +70,8 @@ const SKETCH_MIN_PERIMETER = 1e-6;
 
 const SHAPE_ESTIMATE_NOTES: Record<ShapeEstimate, string | null> = {
   none: null,
-  quad: 'Estimated shape: four sides and an area do not fix the exact corners. Treat this outline as a guide and check it against your plan.',
-  sketch: 'Estimated angles: the outline follows your grid sketch and the side lengths you type. Check it against your plan.',
+  quad: 'Estimated shape — not a surveyed boundary. Four sides and an area do not fix the exact corners. Check this outline against your plan before building or setting out.',
+  sketch: 'Estimated angles — not a surveyed boundary. The outline follows your grid sketch and the side lengths you type. Check it against your plan before building or setting out.',
 };
 
 export function createSimpleDraft(): SimpleDraft {

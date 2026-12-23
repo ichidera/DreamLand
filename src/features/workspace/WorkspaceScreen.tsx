@@ -7,9 +7,9 @@ import type { QuickAddId, StarterLayoutId } from '../../domain/vision/starter-la
 import type { ItemKind, VisionItem, VisionItemPatch } from '../../domain/vision/types';
 import { Notice } from '../../ui/Notice';
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import { ProjectFileControls } from '../layouts/ProjectFileControls';
+import { ProjectFileControls, type ProjectImportOutcome, type UndoImportOutcome } from '../layouts/ProjectFileControls';
 import { SavedLayoutsPanel } from '../layouts/SavedLayouts';
-import type { SavedLayout } from '../layouts/layout-storage';
+import type { ImportUndoBackup, SavedLayout } from '../layouts/layout-storage';
 import type { ProjectFile } from '../layouts/project-file';
 import { PlotCanvas } from '../plot-view/PlotCanvas';
 import type { PlotViewMode } from '../plot-view/projection/project';
@@ -79,7 +79,9 @@ export interface WorkspaceScreenProps {
   onOpenLayout: (layout: SavedLayout) => void;
   onCompareSaved: (layout: SavedLayout) => void;
   onDeleteLayout: (id: string) => void;
-  onProjectImported: (project: ProjectFile, fileName: string) => void;
+  onProjectImported: (project: ProjectFile, fileName: string) => ProjectImportOutcome;
+  undoImport: ImportUndoBackup | null;
+  onUndoImport: () => UndoImportOutcome;
 }
 
 export function WorkspaceScreen({
@@ -114,6 +116,8 @@ export function WorkspaceScreen({
   onCompareSaved,
   onDeleteLayout,
   onProjectImported,
+  undoImport,
+  onUndoImport,
 }: WorkspaceScreenProps) {
   const [showEdgeLabels, setShowEdgeLabels] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
@@ -235,6 +239,13 @@ export function WorkspaceScreen({
           </div>
         </div>
 
+        {shapeNote && (
+          <div className="estimate-banner workspace-estimate" role="note" data-testid="workspace-estimate-note">
+            <span className="estimate-badge">Estimated</span>
+            <p>{shapeNote}</p>
+          </div>
+        )}
+
         {showHelp && (
           <section className="workspace-help" aria-label="Quick tips" data-testid="workspace-help">
             <div className="workspace-help-copy">
@@ -279,7 +290,9 @@ export function WorkspaceScreen({
               <ProjectFileControls
                 working={{ draft, items }}
                 layouts={layouts}
+                undoImport={undoImport}
                 onImported={onProjectImported}
+                onUndoImport={onUndoImport}
                 compact
               />
             </div>

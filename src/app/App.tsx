@@ -21,16 +21,32 @@ import {
 } from '../domain/vision/types';
 import type { PlotViewMode } from '../features/plot-view/projection/project';
 import {
+  clearImportUndoBackup,
   deleteLayoutRecord,
+  IMPORT_UNDO_RETENTION_HOURS,
+  importUndoRemainingMs,
   listSavedLayouts,
   mergeSavedLayouts,
+  readImportUndoBackup,
   readWorkingState,
   saveLayoutRecord,
+  writeImportUndoBackup,
   writeWorkingState,
+  type ImportUndoBackup,
   type SavedLayout,
 } from '../features/layouts/layout-storage';
+import type {
+  ProjectImportOptions,
+  ProjectImportOutcome,
+  UndoImportOutcome,
+} from '../features/layouts/ProjectFileControls';
 import type { ProjectFile } from '../features/layouts/project-file';
 import { SurveyEntryScreen } from '../features/survey-entry/SurveyEntryScreen';
+import {
+  IMPORT_BACKUP_FAILURE_MESSAGE,
+  STORAGE_AUTOSAVE_FAILURE_MESSAGE,
+  STORAGE_WRITE_FAILURE_MESSAGE,
+} from '../ui/storageMessages';
 import { useHistoryState } from '../ui/useHistoryState';
 import { AppHeader, type AppStep } from './AppHeader';
 
@@ -90,6 +106,8 @@ export default function App() {
   const [importFlags, setImportFlags] = useState<string[]>([]);
   const [layouts, setLayouts] = useState<SavedLayout[]>(() => listSavedLayouts());
   const [compareId, setCompareId] = useState<string | null>(null);
+  const [importUndo, setImportUndo] = useState<ImportUndoBackup | null>(() => readImportUndoBackup());
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
 
   const evaluation = useMemo(() => evaluateSurveyDraft(draft), [draft]);
   const geometry = evaluation.geometry;
@@ -97,8 +115,24 @@ export default function App() {
   const compareLayout = compareId ? layouts.find((layout) => layout.id === compareId) ?? null : null;
 
   useEffect(() => {
-    writeWorkingState({ draft, items });
+    const saved = writeWorkingState({ draft, items });
+    setStorageWarning(saved ? null : STORAGE_AUTOSAVE_FAILURE_MESSAGE);
   }, [draft, items]);
+
+  useEffect(() => {
+    if (!importUndo) return;
+    const remaining = importUndoRemainingMs(importUndo);
+    if (remaining <= 0) {
+      clearImportUndoBackup();
+      setImportUndo(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      clearImportUndoBackup();
+      setImportUndo(null);
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [importUndo]);
 
   useEffect(() => {
     setSelectedIds((previous) => {
@@ -155,7 +189,7 @@ export default function App() {
   };
 
   const handleDeleteLayout = (id: string) => {
-    deleteLayoutRecord(id);
+    if (!deleteLayoutRecord(id)) setStorageWarning(STORAGE_WRITE_FAILURE_MESSAGE);
     if (compareId === id) setCompareId(null);
     refreshLayouts();
   };
@@ -167,6 +201,7 @@ export default function App() {
 
   const handleSaveLayout = (name: string): boolean => {
     const saved = saveLayoutRecord({ name, draft, items });
+    if (!saved) setStorageWarning(STORAGE_WRITE_FAILURE_MESSAGE);
     refreshLayouts();
     return saved !== null;
   };
@@ -308,9 +343,30 @@ export default function App() {
     });
   };
 
-  const handleProjectImported = (project: ProjectFile) => {
+  const handleProjectImported = (
+    project: ProjectFile,
+    fileName: string,
+    options?: ProjectImportOptions,
+  ): ProjectImportOutcome => {
+    const skipBackup = Boolean(options?.acceptNoUndoBackup);
+    let backup: ImportUndoBackup | null = null;
+    if (!skipBackup) {
+      backup = writeImportUndoBackup({ draft, items }, fileName);
+      if (!backup) {
+        setStorageWarning(IMPORT_BACKUP_FAILURE_MESSAGE);
+        return { ok: false, backupUnavailable: true, error: IMPORT_BACKUP_FAILURE_MESSAGE };
+      }
+    }
+    let warning: string | undefined;
+    if (skipBackup) {
+      // Never leave an older snapshot looking like it belongs to this import.
+      if (!clearImportUndoBackup()) warning = STORAGE_WRITE_FAILURE_MESSAGE;
+      setImportUndo(null);
+    } else {
+      setImportUndo(backup);
+    }
     const merged = mergeSavedLayouts(project.layouts);
-    setLayouts(merged);
+    setLayouts(merged.layouts);
     history.reset({ draft: project.working.draft, items: project.working.items });
     setSelectedIds([]);
     setImportFlags([]);
@@ -318,6 +374,39 @@ export default function App() {
     setViewMode('flat');
     const importedEvaluation = evaluateSurveyDraft(project.working.draft);
     setScreen(importedEvaluation.geometry ? 'workspace' : 'entry');
+    if (!merged.persisted) {
+      warning = STORAGE_WRITE_FAILURE_MESSAGE;
+    }
+    if (warning) setStorageWarning(warning);
+    return {
+      ok: true,
+      backupSkipped: skipBackup,
+      renamedLayouts: merged.renamed,
+      warning,
+    };
+  };
+
+  const handleUndoImport = (): UndoImportOutcome => {
+    const backup = readImportUndoBackup();
+    setImportUndo(null);
+    if (!backup) {
+      clearImportUndoBackup();
+      return {
+        ok: false,
+        error: `The plot from before your latest import is no longer kept. Import Undo copies last ${IMPORT_UNDO_RETENTION_HOURS} hours. Nothing was changed.`,
+      };
+    }
+    if (!clearImportUndoBackup()) setStorageWarning(STORAGE_WRITE_FAILURE_MESSAGE);
+    history.reset({ draft: backup.working.draft, items: backup.working.items });
+    setSelectedIds([]);
+    setImportFlags([]);
+    setCompareId(null);
+    setViewMode('flat');
+    if (!evaluateSurveyDraft(backup.working.draft).geometry) setScreen('entry');
+    return {
+      ok: true,
+      restoredPlotName: backup.working.draft.plotName.trim() || 'Untitled plot',
+    };
   };
 
   const showWorkspace = screen === 'workspace' && geometry !== null;
@@ -363,6 +452,11 @@ export default function App() {
         Skip to main content
       </a>
       <AppHeader step={showWorkspace ? 'workspace' : 'entry'} />
+      {storageWarning && (
+        <div className="storage-warning" role="alert" data-testid="storage-warning">
+          {storageWarning}
+        </div>
+      )}
       {showWorkspace ? (
         <Suspense
           fallback={
@@ -403,6 +497,8 @@ export default function App() {
             onCompareSaved={handleCompareSaved}
             onDeleteLayout={handleDeleteLayout}
             onProjectImported={handleProjectImported}
+            undoImport={importUndo}
+            onUndoImport={handleUndoImport}
           />
         </Suspense>
       ) : (
@@ -422,6 +518,8 @@ export default function App() {
           onImportApply={handleImportApply}
           onDismissImportFlags={() => setImportFlags([])}
           onProjectImported={handleProjectImported}
+          undoImport={importUndo}
+          onUndoImport={handleUndoImport}
         />
       )}
       <footer className="app-footer">

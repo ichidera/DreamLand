@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DISCLAIMER_TEXT } from '../../domain/survey/disclaimer';
 import { geometryFromCoordinates } from '../../domain/survey/traverse';
+import { shapeEstimateNote } from '../../domain/survey/simple-draft';
 import { computeFit } from '../../domain/vision/fit';
 import { createItem } from '../../domain/vision/types';
 import { ExportSheet } from './ExportSheet';
@@ -34,9 +35,9 @@ describe('ExportSheet', () => {
     expect(markup).toContain(DISCLAIMER_TEXT);
   });
 
-  it('prints the estimate note alongside the sheet when the outline was estimated', () => {
+  it('prints an unmistakable estimate banner alongside the sheet when the outline was estimated', () => {
     const fit = computeFit(PLOT, []);
-    const note = 'Estimated shape: check this outline against your plan.';
+    const note = shapeEstimateNote('quad')!;
     const markup = renderToStaticMarkup(
       createElement(ExportSheet, {
         plotName: 'Four-sided plot',
@@ -48,7 +49,10 @@ describe('ExportSheet', () => {
         shapeNote: note,
       }),
     );
-    expect(markup).toContain(note);
-    expect(markup).toContain(DISCLAIMER_TEXT);
+    expect(markup).toContain('data-testid="export-estimate-banner"');
+    expect(markup).toContain('ESTIMATE — NOT SURVEYED');
+    const text = markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    expect(text).toContain(note);
+    expect(text).toContain(DISCLAIMER_TEXT);
   });
 });

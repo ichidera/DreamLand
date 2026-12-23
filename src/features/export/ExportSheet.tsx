@@ -48,6 +48,35 @@ function formatCoverage(pct: number): string {
   return `${Math.round(pct)}%`;
 }
 
+const ESTIMATE_BANNER = {
+  x: MARGIN_X,
+  y: 148,
+  width: EXPORT_WIDTH - MARGIN_X * 2,
+  height: 64,
+  badgeX: MARGIN_X + 12,
+  badgeY: 162,
+  badgeWidth: 292,
+  badgeHeight: 36,
+} as const;
+const ESTIMATE_NOTE_X = ESTIMATE_BANNER.x + ESTIMATE_BANNER.badgeWidth + 26;
+const ESTIMATE_LINE_CHARS = 100;
+
+function wrapEstimateNote(text: string): string[] {
+  const words = text.trim().split(/\s+/);
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    if (line && line.length + 1 + word.length > ESTIMATE_LINE_CHARS) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 /**
  * A print-style 1600 × 1100 SVG sheet: header, scaled plan, item legend and the
  * mandatory disclaimer. Rasterised to PNG in the browser for sharing.
@@ -63,6 +92,8 @@ export function ExportSheet({
   shapeNote = null,
 }: ExportSheetProps) {
   const isPerspective = viewMode === 'perspective';
+  const estimateLines = shapeNote ? wrapEstimateNote(shapeNote) : [];
+  const estimateLineYs = estimateLines.length <= 1 ? [187] : [177, 199];
   const sceneHeight = FOOTER_TOP - HEADER_HEIGHT;
   const flatTransform = translateView(
     fitView(geometry.vertices, EXPORT_WIDTH, sceneHeight, SCENE_PADDING),
@@ -146,9 +177,48 @@ export function ExportSheet({
         {subtitleParts.join('  ·  ')}
       </text>
       {shapeNote && (
-        <text x={MARGIN_X} y={163} fontSize={13.5} fontWeight={600} fill="#7a4a16">
-          {shapeNote}
-        </text>
+        <g data-testid="export-estimate-banner">
+          <rect
+            x={ESTIMATE_BANNER.x}
+            y={ESTIMATE_BANNER.y}
+            width={ESTIMATE_BANNER.width}
+            height={ESTIMATE_BANNER.height}
+            rx={8}
+            fill="#fdf3df"
+            stroke="#9a5a12"
+            strokeWidth={2.5}
+          />
+          <rect
+            x={ESTIMATE_BANNER.badgeX}
+            y={ESTIMATE_BANNER.badgeY}
+            width={ESTIMATE_BANNER.badgeWidth}
+            height={ESTIMATE_BANNER.badgeHeight}
+            rx={5}
+            fill="#7a4a16"
+          />
+          <text
+            x={ESTIMATE_BANNER.badgeX + ESTIMATE_BANNER.badgeWidth / 2}
+            y={ESTIMATE_BANNER.badgeY + 24}
+            textAnchor="middle"
+            fontSize={15.5}
+            fontWeight={800}
+            letterSpacing="0.4"
+            fill="#fff9ee"
+          >
+            ESTIMATE — NOT SURVEYED
+          </text>
+          <text x={ESTIMATE_NOTE_X} fontSize={16.5} fontWeight={700} fill="#5d3c11">
+            {estimateLines.map((line, index) => (
+              <tspan
+                key={`${index}-${line}`}
+                x={ESTIMATE_NOTE_X}
+                y={estimateLineYs[index] ?? estimateLineYs[estimateLineYs.length - 1]}
+              >
+                {line}
+              </tspan>
+            ))}
+          </text>
+        </g>
       )}
 
       {/* Plan */}
@@ -180,7 +250,10 @@ export function ExportSheet({
       ) : (
         <>
           <ScaleBar x={MARGIN_X} y={FOOTER_TOP - 26} scalePxPerMetre={transform.scale} unit={unit} />
-          <NorthArrow x={EXPORT_WIDTH - MARGIN_X - 22} y={HEADER_HEIGHT + 46} />
+          <NorthArrow
+            x={EXPORT_WIDTH - MARGIN_X - 22}
+            y={HEADER_HEIGHT + (shapeNote ? 108 : 46)}
+          />
         </>
       )}
 

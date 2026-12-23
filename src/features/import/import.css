@@ -1319,6 +1319,18 @@
   color: var(--good);
 }
 
+.import-storage-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #e4b7a6;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #7a2c1c;
+}
+
 /* ---------- Footer ---------- */
 
 .import-dialog > .notice {

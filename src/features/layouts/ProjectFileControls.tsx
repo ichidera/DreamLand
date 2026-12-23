@@ -1,7 +1,15 @@
 import { useId, useRef, useState, type ChangeEvent } from 'react';
 import { downloadBlob, slugify } from '../../ui/download';
 import { ModalShell } from '../../ui/ModalShell';
-import type { SavedLayout, WorkingState } from './layout-storage';
+import { IMPORT_BACKUP_FAILURE_MESSAGE } from '../../ui/storageMessages';
+import {
+  IMPORT_UNDO_RETENTION_HOURS,
+  IMPORT_UNDO_RETENTION_MS,
+  type ImportUndoBackup,
+  type LayoutConflictRename,
+  type SavedLayout,
+  type WorkingState,
+} from './layout-storage';
 import {
   MAX_PROJECT_FILE_BYTES,
   parseProjectFile,
@@ -9,24 +17,68 @@ import {
   type ProjectFile,
 } from './project-file';
 
+export interface ProjectImportOptions {
+  /** Proceed after the owner has seen that no local Undo copy can be saved. */
+  acceptNoUndoBackup?: boolean;
+}
+
+export interface ProjectImportOutcome {
+  ok: boolean;
+  error?: string;
+  /** The pre-import backup could not be written; ask before importing without it. */
+  backupUnavailable?: boolean;
+  /** The import replaced the plot without a local Undo copy. */
+  backupSkipped?: boolean;
+  renamedLayouts?: LayoutConflictRename[];
+  /** Set when the import applied in memory but saving the merged layouts failed. */
+  warning?: string;
+}
+
+export interface UndoImportOutcome {
+  ok: boolean;
+  error?: string;
+  restoredPlotName?: string;
+}
+
 interface ProjectFileControlsProps {
   working: WorkingState;
   layouts: SavedLayout[];
-  onImported: (project: ProjectFile, fileName: string) => void;
+  undoImport: ImportUndoBackup | null;
+  onImported: (
+    project: ProjectFile,
+    fileName: string,
+    options?: ProjectImportOptions,
+  ) => ProjectImportOutcome;
+  onUndoImport: () => UndoImportOutcome;
   compact?: boolean;
 }
 
 interface PendingImport {
   project: ProjectFile;
   fileName: string;
+  backupUnavailable?: boolean;
+  exportedCurrent?: boolean;
 }
 
 type Status = { tone: 'ok' | 'error'; text: string };
 
+function formatUndoExpiry(backup: ImportUndoBackup): string {
+  const savedAt = Date.parse(backup.savedAt);
+  if (!Number.isFinite(savedAt)) return '';
+  return new Date(savedAt + IMPORT_UNDO_RETENTION_MS).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export function ProjectFileControls({
   working,
   layouts,
+  undoImport,
   onImported,
+  onUndoImport,
   compact = false,
 }: ProjectFileControlsProps) {
   const titleId = useId();
@@ -69,13 +121,62 @@ export function ProjectFileControls({
   const confirmImport = () => {
     if (!pending) return;
     const fileName = pending.fileName;
-    onImported(pending.project, fileName);
+    const plotName = pending.project.working.draft.plotName.trim() || 'Untitled plot';
+    const outcome = onImported(
+      pending.project,
+      fileName,
+      pending.backupUnavailable ? { acceptNoUndoBackup: true } : undefined,
+    );
+    if (!outcome.ok) {
+      if (outcome.backupUnavailable) {
+        setPending({ ...pending, backupUnavailable: true });
+        return;
+      }
+      setPending(null);
+      setStatus({ tone: 'error', text: outcome.error ?? 'The project could not be imported.' });
+      return;
+    }
     setPending(null);
+    const renamed = outcome.renamedLayouts ?? [];
+    const parts = [`Restored “${plotName}” from ${fileName}.`];
+    if (outcome.backupSkipped) {
+      parts.push('No local Undo copy was saved because browser storage is full or blocked.');
+    }
+    if (renamed.length > 0) {
+      parts.push(
+        `Kept both copies of ${renamed.length} conflicting saved ${renamed.length === 1 ? 'layout' : 'layouts'} — imported ${renamed.map((item) => `“${item.importedName}”`).join(', ')}.`,
+      );
+    }
+    if (outcome.warning) {
+      parts.push(
+        `${outcome.backupSkipped ? 'Saving the combined saved layouts also failed.' : 'Saving the combined saved layouts failed.'} ${outcome.warning}`,
+      );
+      setStatus({ tone: 'error', text: parts.join(' ') });
+      return;
+    }
+    setStatus({ tone: outcome.backupSkipped ? 'error' : 'ok', text: parts.join(' ') });
+  };
+
+  const handleExportBeforeImport = () => {
+    handleExport();
+    setPending((current) => (current ? { ...current, exportedCurrent: true } : current));
+  };
+
+  const handleUndoImport = () => {
+    const outcome = onUndoImport();
+    if (!outcome.ok) {
+      setStatus({ tone: 'error', text: outcome.error ?? 'The previous plot could not be restored.' });
+      return;
+    }
     setStatus({
       tone: 'ok',
-      text: `Restored “${pending.project.working.draft.plotName.trim() || 'Untitled plot'}” from ${fileName}.`,
+      text: `Restored “${outcome.restoredPlotName ?? 'previous plot'}”. Saved layouts added by the import stay in your saved list.`,
     });
   };
+
+  const undoExpiry = undoImport ? formatUndoExpiry(undoImport) : '';
+  const undoPlotName = undoImport ? undoImport.working.draft.plotName.trim() || 'Untitled plot' : '';
+  const backupUnavailable = Boolean(pending?.backupUnavailable);
 
   return (
     <section
@@ -118,6 +219,28 @@ export function ProjectFileControls({
         </p>
       )}
 
+      {undoImport && (
+        <div className="import-undo" data-testid="import-undo">
+          <div className="import-undo-copy">
+            <strong>Undo your latest import</strong>
+            <p>
+              “{undoPlotName}” was open just before your latest import. Undo import restores that plot for{' '}
+              {IMPORT_UNDO_RETENTION_HOURS} hours{undoExpiry ? `, until ${undoExpiry}` : ''}. A newer import replaces this
+              copy; saved layouts stay as they are.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={handleUndoImport}
+            aria-label={`Undo latest import — restore “${undoPlotName}”`}
+            data-testid="undo-import"
+          >
+            Undo import
+          </button>
+        </div>
+      )}
+
       {pending && (
         <ModalShell
           onClose={() => setPending(null)}
@@ -127,8 +250,10 @@ export function ProjectFileControls({
         >
           <header className="modal-head">
             <div>
-              <p className="eyebrow">Import backup</p>
-              <h2 id={titleId}>Replace the current plot?</h2>
+              <p className="eyebrow">{backupUnavailable ? 'Storage full' : 'Import backup'}</p>
+              <h2 id={titleId}>
+                {backupUnavailable ? 'Import without an Undo copy?' : 'Replace the current plot?'}
+              </h2>
             </div>
             <button type="button" className="icon-btn" onClick={() => setPending(null)} aria-label="Cancel import">
               ×
@@ -141,18 +266,69 @@ export function ProjectFileControls({
               {pending.project.working.items.length === 1 ? 'item' : 'items'} and{' '}
               {pending.project.layouts.length} saved {pending.project.layouts.length === 1 ? 'layout' : 'layouts'}.
             </p>
-            <p>
-              Importing replaces the plot open on this device now. Saved layouts already on this device are kept, and
-              layouts from the backup are added to them.
-            </p>
+            {backupUnavailable ? (
+              <>
+                <p className="project-confirm-alert" role="alert" data-testid="import-backup-unavailable">
+                  {IMPORT_BACKUP_FAILURE_MESSAGE}
+                </p>
+                <p>
+                  Continuing replaces the plot open now. There will be no Undo import for this change. Export a
+                  project file first if you might want the current plot back, or import without an Undo copy.
+                </p>
+                {pending.exportedCurrent && (
+                  <p className="project-confirm-exported" role="status" data-testid="import-export-done">
+                    Project file downloaded for the plot open now. You can import without an Undo copy, or cancel.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p>
+                Importing replaces the plot open on this device now. The current plot is backed up first so you can
+                undo the import for {IMPORT_UNDO_RETENTION_HOURS} hours. If browser storage is too full to save that copy,
+                DreamLand asks before importing without it. Saved layouts already on this device are kept, and layouts
+                from the backup are added. If an imported layout has the same ID as a different saved layout, both are
+                kept and the imported copy gets a new name.
+              </p>
+            )}
           </div>
           <div className="project-confirm-actions">
-            <button type="button" className="btn ghost" onClick={() => setPending(null)} data-testid="cancel-import">
-              Cancel
-            </button>
-            <button type="button" className="btn primary" onClick={confirmImport} data-testid="confirm-import">
-              Replace current plot and import
-            </button>
+            {backupUnavailable ? (
+              <>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => setPending(null)}
+                  data-testid="cancel-import-no-undo"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={handleExportBeforeImport}
+                  data-testid="export-before-import"
+                >
+                  Export project file first
+                </button>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={confirmImport}
+                  data-testid="confirm-import-no-undo"
+                >
+                  Import without Undo copy
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn ghost" onClick={() => setPending(null)} data-testid="cancel-import">
+                  Cancel
+                </button>
+                <button type="button" className="btn primary" onClick={confirmImport} data-testid="confirm-import">
+                  Replace current plot and import
+                </button>
+              </>
+            )}
           </div>
         </ModalShell>
       )}

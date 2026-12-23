@@ -747,6 +747,10 @@
 
 /* ---------- Quick tips and editing toolbar ---------- */
 
+.workspace-estimate {
+  margin: 0 0 16px;
+}
+
 .workspace-help {
   display: flex;
   flex-wrap: wrap;

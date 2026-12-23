@@ -6,6 +6,7 @@ import {
   readCorrections,
   setCorrectionLogEnabled,
 } from './corrections';
+import { STORAGE_WRITE_FAILURE_MESSAGE } from '../../ui/storageMessages';
 
 interface CorrectionsPanelProps {
   /** Bumped by the import sheet when a correction is recorded, so the count refreshes. */
@@ -27,6 +28,7 @@ function downloadJsonFile(filename: string, text: string): void {
 export function CorrectionsPanel({ revision }: CorrectionsPanelProps) {
   const [enabled, setEnabled] = useState<boolean>(() => isCorrectionLogEnabled());
   const [count, setCount] = useState<number>(() => readCorrections().length);
+  const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
     setCount(readCorrections().length);
@@ -34,7 +36,11 @@ export function CorrectionsPanel({ revision }: CorrectionsPanelProps) {
   }, [revision]);
 
   const handleToggle = (next: boolean) => {
-    setCorrectionLogEnabled(next);
+    if (!setCorrectionLogEnabled(next)) {
+      setStorageError(STORAGE_WRITE_FAILURE_MESSAGE);
+      return;
+    }
+    setStorageError(null);
     setEnabled(next);
   };
 
@@ -45,7 +51,11 @@ export function CorrectionsPanel({ revision }: CorrectionsPanelProps) {
 
   const handleClear = () => {
     if (!window.confirm('Delete all saved reading corrections from this browser? This cannot be undone.')) return;
-    clearCorrections();
+    if (!clearCorrections()) {
+      setStorageError(STORAGE_WRITE_FAILURE_MESSAGE);
+      return;
+    }
+    setStorageError(null);
     setCount(0);
   };
 
@@ -96,6 +106,11 @@ export function CorrectionsPanel({ revision }: CorrectionsPanelProps) {
         <p className="corrections-note">
           Saved files can contain private details from your plan photo. Review before sharing.
         </p>
+        {storageError && (
+          <p className="import-storage-error" role="alert" data-testid="corrections-storage-error">
+            {storageError}
+          </p>
+        )}
       </div>
     </details>
   );

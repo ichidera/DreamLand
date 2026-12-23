@@ -49,12 +49,15 @@ export function isCorrectionLogEnabled(): boolean {
   }
 }
 
-export function setCorrectionLogEnabled(enabled: boolean): void {
+export function setCorrectionLogEnabled(enabled: boolean): boolean {
   try {
-    if (enabled) storage()?.setItem(CONSENT_KEY, 'on');
-    else storage()?.removeItem(CONSENT_KEY);
+    const area = storage();
+    if (!area) return false;
+    if (enabled) area.setItem(CONSENT_KEY, 'on');
+    else area.removeItem(CONSENT_KEY);
+    return true;
   } catch {
-    // Storage unavailable: the toggle simply stays off.
+    return false;
   }
 }
 
@@ -103,12 +106,17 @@ export interface CorrectionInput {
   cropDataUrl: string | null;
 }
 
+export type RecordCorrectionResult =
+  | { status: 'saved'; entry: ReadingCorrection }
+  | { status: 'disabled' }
+  | { status: 'storage-error' };
+
 /**
- * Record a correction if the owner opted in. Returns the stored entry, or null
- * when logging is off or the change is not actually a correction.
+ * Record a correction if the owner opted in. A failed storage write is
+ * reported distinctly so the UI can warn instead of silently dropping it.
  */
-export function recordCorrection(input: CorrectionInput): ReadingCorrection | null {
-  if (!isCorrectionLogEnabled()) return null;
+export function recordCorrection(input: CorrectionInput): RecordCorrectionResult {
+  if (!isCorrectionLogEnabled()) return { status: 'disabled' };
   const before = input.beforeText.trim();
   const after = input.afterText.trim();
   const entry: ReadingCorrection = {
@@ -126,16 +134,20 @@ export function recordCorrection(input: CorrectionInput): ReadingCorrection | nu
   if (!writeCorrections(next)) {
     // Most likely localStorage is full because of the crops; keep the text.
     const lighter = next.map((item) => ({ ...item, cropDataUrl: null }));
-    if (!writeCorrections(lighter)) return null;
+    if (!writeCorrections(lighter)) return { status: 'storage-error' };
+    return { status: 'saved', entry: { ...entry, cropDataUrl: null } };
   }
-  return entry;
+  return { status: 'saved', entry };
 }
 
-export function clearCorrections(): void {
+export function clearCorrections(): boolean {
   try {
-    storage()?.removeItem(CORRECTIONS_KEY);
+    const area = storage();
+    if (!area) return false;
+    area.removeItem(CORRECTIONS_KEY);
+    return true;
   } catch {
-    // Nothing to clear.
+    return false;
   }
 }
 

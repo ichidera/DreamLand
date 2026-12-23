@@ -76,6 +76,7 @@ describe('simple shape entry', () => {
     expect(evaluation.shapeEstimate).toBe('quad');
     expect(evaluation.methodLabel).toContain('estimated');
     expect(simpleShapeEstimateNote(draft.simple)).toContain('Estimated shape');
+    expect(simpleShapeEstimateNote(draft.simple)).toContain('not a surveyed boundary');
     expect(evaluation.issues).toHaveLength(0);
   });
 
@@ -117,6 +118,7 @@ describe('simple shape entry', () => {
     expect(lengths[3]).toBeCloseTo(30, 1);
     expect(evaluation.shapeEstimate).toBe('sketch');
     expect(simpleShapeEstimateNote(draft.simple)).toContain('Estimated angles');
+    expect(simpleShapeEstimateNote(draft.simple)).toContain('not a surveyed boundary');
   });
 
   it('rejects side lengths that cannot close into a shape', () => {
