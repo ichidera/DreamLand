@@ -205,9 +205,9 @@ export function ProjectFileControls({
         <input
           ref={inputRef}
           type="file"
-          className="sr-only"
+          hidden
+          aria-label="Choose a project file to import"
           tabIndex={-1}
-          aria-hidden="true"
           accept=".json,application/json"
           onChange={(event) => void handleFileChosen(event)}
           data-testid="import-project-input"

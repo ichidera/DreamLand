@@ -3,16 +3,347 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DreamLand — see your vision for your land to scale</title>
     <meta
       name="description"
-      content="DreamLand — turn your survey plan into a scaled, interactive plot and see how your vision fits."
+      content="Plan your land to scale before you build. Place a house, drive, lawn or fence, check the fit, and share — privately in your browser."
     />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="application-name" content="DreamLand" />
     <meta name="theme-color" content="#1f5b45" />
+    <link rel="canonical" href="__SITE_URL__" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>DreamLand — see your vision for your land</title>
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/home/home.css" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DreamLand" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="DreamLand — see your vision for your land" />
+    <meta
+      property="og:description"
+      content="Turn your plot into a scaled, interactive plan. Place a house, drive, lawn or fence, check the fit, and share — no account, nothing uploaded."
+    />
+    <meta property="og:url" content="__SITE_URL__" />
+    <meta property="og:image" content="__SITE_URL__og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="DreamLand — see your vision for your land, with a synthetic demo plot shown in the planner"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="DreamLand — see your vision for your land" />
+    <meta
+      name="twitter:description"
+      content="Turn your plot into a scaled, interactive plan. Place a house, drive, lawn or fence, check the fit, and share — no account, nothing uploaded."
+    />
+    <meta name="twitter:image" content="__SITE_URL__og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="DreamLand — see your vision for your land, with a synthetic demo plot shown in the planner"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "__SITE_URL__#website",
+            "url": "__SITE_URL__",
+            "name": "DreamLand",
+            "description": "A browser-only land planning visualizer. Turn a plot into a scaled, interactive plan and see how a house, drive, garden and more could fit.",
+            "inLanguage": "en",
+            "publisher": { "@id": "__SITE_URL__#publisher" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "__SITE_URL__#publisher",
+            "name": "DreamLand",
+            "url": "__SITE_URL__",
+            "logo": "__SITE_URL__icons/icon-512.png"
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "__SITE_URL__#app",
+            "name": "DreamLand",
+            "url": "__SITE_URL__app/",
+            "applicationCategory": "DesignApplication",
+            "applicationSubCategory": "Land planning visualizer",
+            "operatingSystem": "Any modern web browser",
+            "browserRequirements": "Requires JavaScript. Runs locally in the browser.",
+            "isAccessibleForFree": true,
+            "license": "https://www.apache.org/licenses/LICENSE-2.0",
+            "description": "Enter a plot by sides, grid sketch, bearings and distances, or corner coordinates. Place a house, driveway, lawn, crops, trees, pool or fence, check how everything fits, save alternatives, and share or print a sheet.",
+            "screenshot": "__SITE_URL__screenshots/workspace-preview.jpg",
+            "featureList": [
+              "Enter a plot by sides, grid sketch, bearings and distances, or corner coordinates",
+              "Place and resize a house, driveway, lawn, crop plot, trees, pool and fence",
+              "Check coverage, boundary clearance and overlaps",
+              "Flat to-scale view and 3D illustration view",
+              "Save layouts, compare alternatives, export a project file and print a sheet"
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body class="home-page">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="home-header">
+      <a class="home-brand" href="./" aria-label="DreamLand home">
+        <span class="home-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="40" height="40" focusable="false">
+            <rect width="64" height="64" rx="15" fill="#1f5b45" />
+            <path
+              d="M14 44 L24 20 L40 16 L50 34 L36 48 Z"
+              fill="none"
+              stroke="#f4f1e8"
+              stroke-width="3.5"
+              stroke-linejoin="round"
+            />
+            <circle cx="24" cy="20" r="3.4" fill="#e8b86d" />
+            <circle cx="40" cy="16" r="3.4" fill="#e8b86d" />
+            <circle cx="50" cy="34" r="3.4" fill="#e8b86d" />
+            <circle cx="36" cy="48" r="3.4" fill="#e8b86d" />
+            <circle cx="14" cy="44" r="3.4" fill="#e8b86d" />
+          </svg>
+        </span>
+        <span class="home-brand-text">
+          <span class="home-brand-name">DreamLand</span>
+          <span class="home-brand-tag">See your vision for your land</span>
+        </span>
+      </a>
+
+      <nav class="home-nav" aria-label="Home page">
+        <a href="#how-it-works">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#honest-limits">Limits</a>
+        <a class="home-nav-cta" href="./app/">Open the planner</a>
+      </nav>
+    </header>
+
+    <main id="main-content" class="home-main" tabindex="-1">
+      <section class="home-hero" aria-labelledby="home-title">
+        <div class="home-hero-copy">
+          <p class="home-eyebrow">Land planning, made visual</p>
+          <h1 id="home-title">See your vision for your land <span class="home-title-accent">before you build.</span></h1>
+          <p class="home-lede">
+            DreamLand turns the plot details you know into a scaled, interactive plan. Place a house, drive, lawn,
+            trees or fence, check how everything fits against your boundary, and share the picture — privately in
+            your browser.
+          </p>
+          <div class="home-actions">
+            <a class="home-button home-button--primary" href="./app/">
+              Open the planner <span aria-hidden="true">→</span>
+            </a>
+            <a class="home-button home-button--secondary" href="#how-it-works">See how it works</a>
+          </div>
+          <ul class="home-trust" aria-label="Good to know">
+            <li>No account</li>
+            <li>No uploads</li>
+            <li>No tracking or CDN</li>
+          </ul>
+        </div>
+
+        <figure class="home-hero-visual">
+          <div class="home-browser">
+            <div class="home-browser-bar" aria-hidden="true">
+              <span class="home-browser-dots"><i></i><i></i><i></i></span>
+              <span class="home-browser-address">dreamland · synthetic demo plot</span>
+            </div>
+            <img
+              src="/screenshots/workspace-preview.jpg"
+              width="1080"
+              height="684"
+              alt="DreamLand planner showing a synthetic rectangular plot with a house, driveway, lawn, garden path and trees in the 3D illustration view"
+              fetchpriority="high"
+            />
+          </div>
+          <figcaption>Synthetic demo plot, drawn in DreamLand. Not a real survey.</figcaption>
+        </figure>
+      </section>
+
+      <section class="home-intro" aria-labelledby="what-title">
+        <div class="home-section-heading">
+          <p class="home-eyebrow">What it is</p>
+          <h2 id="what-title">A simple way to picture what fits.</h2>
+          <p>
+            DreamLand is for landowners who have a plot and a rough idea — but not CAD software or a surveying
+            background. Start with simple sides or the details from a survey plan, and see your idea at scale
+            before you commit.
+          </p>
+        </div>
+        <aside class="home-notice" aria-label="Important note">
+          <strong>Visualization aid, not a legal or surveying product.</strong>
+          <p>
+            DreamLand does not produce legal boundaries, titles, permits or engineering advice. Always confirm
+            boundaries with a licensed surveyor and check local rules with your planning authority.
+          </p>
+        </aside>
+      </section>
+
+      <section class="home-steps" id="how-it-works" aria-labelledby="how-title">
+        <div class="home-section-heading home-section-heading--center">
+          <p class="home-eyebrow">How it works</p>
+          <h2 id="how-title">From plot details to a plan you can see.</h2>
+        </div>
+        <ol class="home-steps-grid">
+          <li class="home-step-card">
+            <span class="home-step-number" aria-hidden="true">1</span>
+            <h3>Bring in your plot</h3>
+            <p>
+              Pick a rectangle, enter four sides plus area, sketch corners on a grid, or switch to survey-plan
+              bearings, distances or corner coordinates. Every estimate is labelled as an estimate.
+            </p>
+          </li>
+          <li class="home-step-card">
+            <span class="home-step-number" aria-hidden="true">2</span>
+            <h3>Place your vision</h3>
+            <p>
+              Add a house, driveway, path, lawn, crop plot, pool, trees, plants or a fence. Drag, resize, rotate
+              and undo freely until the layout feels right.
+            </p>
+          </li>
+          <li class="home-step-card">
+            <span class="home-step-number" aria-hidden="true">3</span>
+            <h3>Check, save and share</h3>
+            <p>
+              See land use, coverage, boundary clearance and overlaps update live. Save alternatives, compare them
+              side by side, export a project file, print a sheet or save an image.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="home-features" id="features" aria-labelledby="features-title">
+        <div class="home-section-heading">
+          <p class="home-eyebrow">What you can do today</p>
+          <h2 id="features-title">Useful from the first sketch.</h2>
+        </div>
+        <div class="home-feature-grid">
+          <article class="home-feature-card">
+            <h3>Enter the plot your way</h3>
+            <p>
+              Simple shapes for a quick start; bearings and distances or corner coordinates for the details on a
+              survey plan. Use metres or feet.
+            </p>
+          </article>
+          <article class="home-feature-card">
+            <h3>Honest fit checks</h3>
+            <p>
+              Covered and free ground, land use by category, clearance to every boundary, and clear warnings when
+              something crosses the line or overlaps.
+            </p>
+          </article>
+          <article class="home-feature-card">
+            <h3>Flat and 3D views</h3>
+            <p>
+              Flat stays precise and to scale for measuring and editing. 3D is an orbiting illustration — clearly
+              labelled not to scale.
+            </p>
+          </article>
+          <article class="home-feature-card">
+            <h3>Keep alternatives</h3>
+            <p>
+              Save layouts in this browser, copy an option before changing the plot, and compare two layouts side
+              by side at the same scale.
+            </p>
+          </article>
+          <article class="home-feature-card">
+            <h3>Print and share</h3>
+            <p>
+              Make a PNG image, a privacy-safe plain-text summary, or an A4 sheet to print or save as PDF.
+              Estimated shapes carry an <strong>ESTIMATE — NOT SURVEYED</strong> banner.
+            </p>
+          </article>
+          <article class="home-feature-card">
+            <h3>Back up and move</h3>
+            <p>
+              Export a versioned project file and import it on another device. Imports keep your existing saved
+              layouts and give you a 24-hour Undo import copy.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="home-privacy" id="privacy" aria-labelledby="privacy-title">
+        <div class="home-privacy-card">
+          <div>
+            <p class="home-eyebrow home-eyebrow--light">Private by design</p>
+            <h2 id="privacy-title">Your land stays on your device.</h2>
+            <p>
+              DreamLand runs entirely in your browser. There is no account, no backend, no analytics and no CDN.
+              Your working draft and saved layouts stay in this browser's local storage; export a project file
+              whenever you want a backup or want to move to another device.
+            </p>
+          </div>
+          <ul class="home-privacy-list">
+            <li>Nothing is uploaded.</li>
+            <li>No runtime external requests.</li>
+            <li>The experimental photo reader runs locally, only on the crop you choose.</li>
+            <li>No real survey plans or personal details are needed to try the demo.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="home-limits" id="honest-limits" aria-labelledby="limits-title">
+        <div class="home-section-heading">
+          <p class="home-eyebrow">Honest limits</p>
+          <h2 id="limits-title">Know what it does — and doesn't do.</h2>
+          <p>We would rather you know the edges before you start.</p>
+        </div>
+        <div class="home-limits-grid">
+          <article class="home-limit-card">
+            <h3>Photo import is experimental</h3>
+            <p>
+              You can try reading a survey plan photo locally by drawing a box around one value at a time, but it
+              is not a dependable time-saver yet. It misses many distances and complete bearings, and every
+              reading must be checked by you.
+            </p>
+          </article>
+          <article class="home-limit-card">
+            <h3>Simple shapes can be estimates</h3>
+            <p>
+              Four sides plus an area does not define a unique outline, and a grid sketch fits your typed sides to
+              the sketch. These are labelled as estimates — not surveyed boundaries.
+            </p>
+          </article>
+          <article class="home-limit-card">
+            <h3>Some things are not built yet</h3>
+            <p>
+              Setbacks, easements and curved boundaries are planned as owner-entered guides, never legal advice.
+              Slope, contours and drainage are out of scope for v1. DreamLand is not a surveying, legal or
+              engineering product.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="home-cta" aria-labelledby="cta-title">
+        <p class="home-eyebrow">Ready when you are</p>
+        <h2 id="cta-title">Start with the plot you know.</h2>
+        <p>Try a sample plot if you don't have your plan handy. Nothing leaves this device.</p>
+        <a class="home-button home-button--primary" href="./app/">
+          Open the planner <span aria-hidden="true">→</span>
+        </a>
+      </section>
+    </main>
+
+    <footer class="home-footer">
+      <div class="home-footer-brand">
+        <a href="./" aria-label="DreamLand home">DreamLand</a>
+        <span>See your vision for your land.</span>
+      </div>
+      <p class="home-footer-notice">For visualization only. Confirm boundaries with a licensed surveyor.</p>
+      <p class="home-footer-meta">
+        <a href="https://github.com/ichidera/DreamLand">Open source · Apache 2.0</a>
+      </p>
+    </footer>
   </body>
 </html>

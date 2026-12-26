@@ -6,10 +6,11 @@
  * bundle, drives the real UI in a headless browser and writes timestamped
  * screenshots to docs/visual-changelog/.
  *
- * The capture covers entry, owner-selected crop reading on the synthetic sample
- * plan beside the assignment table, the flat workspace, resize handles,
- * workspace zoom/pan, side-by-side saved-layout comparison, local sharing, the
- * 3D illustration view and both export styles.
+ * The capture covers the static home page, then the planner at /app/: entry,
+ * owner-selected crop reading on the synthetic sample plan beside the
+ * assignment table, the flat workspace, resize handles, workspace zoom/pan,
+ * side-by-side saved-layout comparison, local sharing, the 3D illustration
+ * view and both export styles.
  *
  * Usage:
  *   npm run visual:changelog -- v0.5.0
@@ -156,6 +157,7 @@ async function main() {
     preview: { host: '127.0.0.1', port: 4173, strictPort: false },
   });
   const url = server.resolvedUrls?.local?.[0] ?? 'http://127.0.0.1:4173/';
+  const appUrl = new URL('app/', url).href;
   const browser = await launchBrowser();
   const written = [];
 
@@ -189,12 +191,17 @@ async function main() {
       console.log(`captured  ${name}`);
     };
 
-    // Start from a clean device.
+    // 00 — Static home page before the planner.
     await page.goto(url, { waitUntil: 'networkidle' });
+    await page.locator('h1').waitFor();
+    await shot(0, 'home', { fullPage: true });
+
+    // Start the planner from a clean device.
+    await page.goto(appUrl, { waitUntil: 'networkidle' });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: 'networkidle' });
 
-    // 01 — Landing / entry screen.
+    // 01 — Planner entry screen.
     await page.getByTestId('open-workspace').waitFor();
     await shot(1, 'entry', { fullPage: true });
 

@@ -5,6 +5,26 @@ All notable changes to DreamLand are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Home page before the planner:** the root URL `/` is now a static, semantic landing page written in plain HTML and CSS with no JavaScript, analytics or external asset requests. It explains what DreamLand is, how it works, what owners can do today, the local-only privacy model and honest limits — experimental photo import, estimates versus surveyed boundaries, items not built yet, and slope/contours/drainage out of scope for v1 — before linking to the planner at `/app/`. The planner's header brand links back home.
+- **Search, link previews and install metadata:** the home page and `/app/` entry now carry descriptive titles and descriptions, `meta robots`, canonical URLs, Open Graph tags and Twitter `summary_large_image` tags with absolute image URLs, 1200 × 630 dimensions and alt text, plus JSON-LD (`WebSite`, `Organization`, `WebApplication` on home; `WebPage` on the planner). `public/` adds plain-text `robots.txt`, valid XML `sitemap.xml`, `site.webmanifest`, generated 192/512 px PNG icons, a 180 px Apple touch icon and a generated 1200 × 630 `og-image.png`. `index.html` and `app/index.html` use a `__SITE_URL__` token replaced in `vite.config.ts` from `VITE_SITE_URL` (default `https://ichidera.github.io/DreamLand/`).
+- **Helpful 404 page:** `404.html` explains what happened and links back to the home page and planner. The Vite build is now multi-page (`appType: 'mpa'`) with home, planner and 404 entries; missing page requests return a real HTTP 404 with the helpful body in build preview as well as production.
+- **Committed synthetic site assets and generator:** `public/screenshots/workspace-preview.jpg` (a synthetic demo workspace used on the home page), `public/og-image.png` and the PNG icons are regenerated from the production build by `npm run site:assets` (`scripts/generate-site-assets.mjs`).
+
+### Changed
+
+- Planner entry moved from root `index.html` to `app/index.html`; root `index.html` is the static home page. Home actions and the planner brand link work under both `/` and the `/DreamLand/` GitHub Pages subpath.
+- `scripts/visual-changelog.mjs` now opens the planner at `/app/` after serving the production build and captures the static home page first; `README.md` / `CONTRIBUTING.md` / `scripts/README.md` document the new entries, routes, metadata variables and asset generator.
+- Hidden project-import and photo-import file inputs now use the `hidden` attribute with explicit `aria-label` values instead of the 1 × 1 `sr-only` class, so they are no longer exposed as tiny unlabeled controls.
+
+### Verification
+
+- Linkpreview MCP baseline before the change: **SEO 81 (B), Social sharing 67 (D), Icons 74 (C), Accessibility 70 (C)** with missing canonical, Open Graph/Twitter tags, social image, JSON-LD, invalid `robots.txt`/`sitemap.xml`, soft 404, missing manifest, unlabeled/tiny file inputs and missing `h1`.
+- Linkpreview MCP after the change (local production preview): home page **SEO 100, Social sharing 100, Icons 100, Accessibility 100**, zero issues and zero warnings; `/app/` also **100 / 100 / 100 / 100**. Desktop (1440 × 900) and phone (390 × 844) screenshots reviewed. JSON-LD, canonical/OG/Twitter URLs, `robots.txt`, `sitemap.xml`, manifest, icons, social image and custom 404 were validated by the scan; the home page makes no external requests.
+
 ## [0.5.0] - 2026-12-26
 
 Fifth milestone: merge `main`'s import safeguards, 24-hour **Undo import** and storage-failure warnings with simple shape entry, starter layouts, true orbiting 3D illustration, printable sheets, physical-phone touch verification and a static deployment path that produces a public link.

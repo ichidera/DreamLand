@@ -2,9 +2,20 @@
 
 Helper scripts for maintaining, packaging and documenting the DreamLand repository. Run PowerShell scripts from any working directory; each script resolves the repository root from its own location.
 
+## `generate-site-assets.mjs`
+
+Regenerates the committed home-page preview and social/PWA images in `public/` from the production build:
+
+```bash
+npm run build
+npm run site:assets
+```
+
+It captures the synthetic demo workspace into `public/screenshots/workspace-preview.jpg`, then renders `public/og-image.png` (1200 × 630), `public/apple-touch-icon.png` (180 × 180) and `public/icons/icon-192.png` / `public/icons/icon-512.png` with the locally installed Playwright browser. Requirements: Node.js 22+, dependencies installed, a built `dist/` and an installed Edge or Chrome (or Playwright browser). Override the browser with `PW_CHANNEL` as for the visual changelog.
+
 ## `visual-changelog.mjs`
 
-Captures the timestamped screenshots in [`../docs/visual-changelog/`](../docs/visual-changelog/README.md) by serving the production build and driving the real UI with Playwright.
+Captures the timestamped screenshots in [`../docs/visual-changelog/`](../docs/visual-changelog/README.md) by serving the production build and driving the real planner UI at `/app/` with Playwright.
 
 ```bash
 npm run build

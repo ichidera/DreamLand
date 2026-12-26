@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "site:assets": "node scripts/generate-site-assets.mjs",
     "visual:changelog": "node scripts/visual-changelog.mjs",
     "postinstall": "node scripts/vendor-ocr-assets.mjs"
   },

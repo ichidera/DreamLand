@@ -1,6 +1,6 @@
 # DreamLand
 
-**See your vision for your land.** DreamLand turns the sides you know — or the bearings, distances or corner coordinates from a survey plan — into a scaled, interactive plot. Pick a starter layout or place a house, drive, lawn, trees, pool or fence on it, check how everything fits against the real boundary, undo and adjust freely, save alternatives, back up the project as a file, print or save a PDF sheet, and export a shareable image in flat or 3D illustration view.
+**See your vision for your land.** DreamLand turns the sides you know — or the bearings, distances or corner coordinates from a survey plan — into a scaled, interactive plot. Pick a starter layout or place a house, drive, lawn, trees, pool or fence on it, check how everything fits against the real boundary, undo and adjust freely, save alternatives, back up the project as a file, print or save a PDF sheet, and export a shareable image in flat or 3D illustration view. The root page is a short, static home page explaining what DreamLand is and its honest limits before it opens the planner at `/app/`.
 
 > **For visualization only. Confirm boundaries with a licensed surveyor.**
 > DreamLand is not a surveying, legal or engineering product.
@@ -15,6 +15,8 @@ DreamLand runs entirely in the browser with no account, no backend and no analyt
 
 **Working now**
 
+- **Home page before the planner:** the root URL is a static, semantic landing page with no JavaScript required to read it. It explains the problem DreamLand helps with, how it works, what is built today, privacy and honest limits, with clear calls to **Open the planner** at `/app/`. The planner header links back home, and missing URLs return a helpful `404` page rather than the app shell.
+- **Search and link previews:** the home page and planner carry descriptive titles and descriptions, canonical URLs, `robots.txt`, `sitemap.xml`, a web app manifest with PNG home-screen icons and an Apple touch icon, valid JSON-LD (`WebSite`, `Organization` and `WebApplication`), Open Graph tags and a Twitter summary-large-image card with a generated 1200 × 630 preview image. `VITE_SITE_URL` supplies absolute metadata URLs for the deployment (defaulting to `https://ichidera.github.io/DreamLand/`).
 - **Enter a plot simply (default):** pick **Rectangle** (two side lengths), **Four sides + area** (estimated outline) or **Draw** corners on a grid and type each real side length (estimated fit to the sketch). Every estimated shape is labelled as an estimate in the preview, workspace, share/export sheet and print sheet, with a prominent **ESTIMATE — NOT SURVEYED** banner on the printable sheet. Bearings & distances and corner coordinates remain under **Advanced (survey plan)**, in metres or feet.
 - **Live preview** drawn to scale: computed area, perimeter, closure gap and closure ratio (for traverse entry), and a check against the area printed on your plan.
 - **Synthetic demo plots** to explore: a 50 × 30 m starter rectangle in simple entry mode, an irregular five-sided plot, a US corner lot in feet, and a four-corner coordinates plot.
@@ -54,7 +56,7 @@ npm run dev
 
 `npm install` also runs `scripts/vendor-ocr-assets.mjs`, which copies the OCR worker, LSTM WebAssembly builds and English model from the installed npm packages into the gitignored `public/ocr/` folder. Nothing is fetched at runtime. If that folder is missing, run `npm run postinstall` (or `node scripts/vendor-ocr-assets.mjs`); if a read starts without it, the photo reader stops with that instruction and never falls back to a remote engine. The clean-install/import path was verified from a fresh clone as part of the [OCR evaluation](docs/OCR-EVALUATION.md).
 
-Open the URL Vite prints (usually <http://localhost:5173>). Pick the **Starter rectangle** sample or type your own shape and sides, press **Open in workspace**, and start placing things. Try a starter layout or quick-add group to see the workspace quickly. To try the experimental photo import, press **Open photo import** and choose the synthetic sample plan, then draw a box around one value.
+Open the URL Vite prints (usually <http://localhost:5173>). Read the home page, then press **Open the planner** (or go to <http://localhost:5173/app/>). Pick the **Starter rectangle** sample or type your own shape and sides, press **Open in workspace**, and start placing things. Try a starter layout or quick-add group to see the workspace quickly. To try the experimental photo import, press **Open photo import** and choose the synthetic sample plan, then draw a box around one value.
 
 ```bash
 npm run build       # type-check and build the production bundle into dist/
@@ -75,14 +77,17 @@ The first local OCR read starts the local engine in the browser; reading a selec
 | `npm run typecheck` | Strict TypeScript check, no emit. |
 | `npm test` / `npm run test:watch` | Run Vitest once / in watch mode. |
 | `npm run postinstall` | Copy OCR engine files from installed packages into gitignored `public/ocr/`. |
-| `npm run visual:changelog -- vX.Y.Z` | After `npm run build`, drive the real UI with Playwright (including local sample crop reads, zoom/pan, comparison, sharing and exports) and write timestamped screenshots into `docs/visual-changelog/`. |
+| `npm run site:assets` | After `npm run build`, regenerate the home-page workspace preview, Open Graph image and PWA/apple icons in `public/`. |
+| `npm run visual:changelog -- vX.Y.Z` | After `npm run build`, drive the real planner UI at `/app/` with Playwright (including local sample crop reads, zoom/pan, comparison, sharing and exports) and write timestamped screenshots into `docs/visual-changelog/`. |
 | `scripts/archive-repository.ps1` / `.sh` / `.py` | Make a git-aware ZIP of the repository (see [`scripts/README.md`](scripts/README.md)). |
 
 The visual changelog capture uses an installed Edge or Chrome through Playwright. Override the browser with `PW_CHANNEL=chrome` (or `msedge`).
 
 ## Deployment and public link
 
-`npm run build` writes a static `dist/` folder. For subpath hosting set `VITE_BASE_PATH` at build time — for example `VITE_BASE_PATH=/DreamLand/ npm run build` (in PowerShell: `$env:VITE_BASE_PATH='/DreamLand/'; npm run build`). Vite's `base` and the app's runtime asset URLs (the synthetic sample plan and local `ocr/` files) follow that path. This was verified by building with `/DreamLand/`, serving `dist/` at that subpath, and loading the app, sample plan and OCR assets there.
+`npm run build` writes a static `dist/` folder with three HTML entries: the landing page at `dist/index.html`, the planner at `dist/app/index.html` and a helpful `dist/404.html`. For subpath hosting set `VITE_BASE_PATH` at build time — for example `VITE_BASE_PATH=/DreamLand/ npm run build` (in PowerShell: `$env:VITE_BASE_PATH='/DreamLand/'; npm run build`). Vite's `base` and the app's runtime asset URLs (the synthetic sample plan and local `ocr/` files) follow that path. This was verified by building with `/DreamLand/`, serving `dist/` at that subpath, and loading the home page, planner, sample plan and OCR assets there.
+
+Canonical links, Open Graph/Twitter image URLs and JSON-LD use `VITE_SITE_URL` as an absolute URL with a trailing slash (default: `https://ichidera.github.io/DreamLand/`). Override it for another host or a local preview, for example `$env:VITE_SITE_URL='http://127.0.0.1:4173/'; npm run build`. `public/screenshots/workspace-preview.jpg`, `public/og-image.png`, `public/apple-touch-icon.png` and `public/icons/` are committed; regenerate them with `npm run site:assets` after a build. The static home page has no JavaScript, no analytics and no external asset requests; its link preview, social card, icons, manifest, `robots.txt`, `sitemap.xml` and structured data are all served locally from `dist/`.
 
 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) typechecks, tests, builds and deploys `dist/` to GitHub Pages on pushes to `main` and on manual `workflow_dispatch` (so `feat/3d-view` can be published for a preview without merging it into `main`). Enable Pages once under **Settings → Pages → Build and deployment → Source: GitHub Actions**. For this repository's remote the Pages URL is <https://ichidera.github.io/DreamLand/> once the workflow runs.
 
@@ -112,7 +117,7 @@ cloudflared tunnel --url http://127.0.0.1:4173 --http-host-header localhost:4173
 
 ## Privacy
 
-- There is no backend, no analytics and no external CDN or runtime fetch. Your draft, layouts, workspace help preference, short-lived pre-import undo backup and any opt-in corrections stay in this browser's `localStorage` (`dreamland.working.v1`, `dreamland.layouts.v1`, `dreamland.import-undo.v1`, `dreamland.workspaceHelp.v1`, and only if enabled `dreamland.reader-corrections.v1` with consent key `dreamland.reader-corrections-consent.v1`). The import-undo copy is overwritten by the next import, cleared by **Undo import**, removed when its 24 hours expire, and ignored if a stale copy is ever read later.
+- There is no backend, no analytics and no external CDN or runtime fetch. The home page is plain HTML and CSS with no script; the planner's draft, layouts, workspace help preference, short-lived pre-import undo backup and any opt-in corrections stay in this browser's `localStorage` (`dreamland.working.v1`, `dreamland.layouts.v1`, `dreamland.import-undo.v1`, `dreamland.workspaceHelp.v1`, and only if enabled `dreamland.reader-corrections.v1` with consent key `dreamland.reader-corrections-consent.v1`). The import-undo copy is overwritten by the next import, cleared by **Undo import**, removed when its 24 hours expire, and ignored if a stale copy is ever read later.
 - A project backup file is created only when you press **Export project file** and is read locally when you choose one with **Import project file**; it is never uploaded. Importing replaces only the open plot and merges backup layouts into the local list under the conflict rule above.
 - The photo reader runs in a Web Worker created from locally served files (`public/ocr/`, generated at install from the installed npm packages). The photo is read only in the browser and is never uploaded. Only the owner-selected crop goes to the worker, which is reused across boxes and torn down when the import closes. The reader module and engine only load after an owner starts a read.
 - Sharing is one-way and owner-initiated: the PNG and summary are created locally. Nothing is sent until the owner uses the browser/OS share sheet, downloads the file or pastes the summary. There is no backend upload path.
@@ -122,8 +127,13 @@ cloudflared tunnel --url http://127.0.0.1:4173 --http-host-header localhost:4173
 ## Project structure
 
 ```text
+index.html        static home page (no JS) with SEO metadata, JSON-LD and social card
+404.html          helpful not-found page; served with a real 404 for unknown URLs
+app/
+  index.html      Vite entry for the planner at /app/, including its own metadata
 src/
-  app/            top-level app shell, state, autosave, header
+  app/            top-level app shell, state, autosave, header (brand links home)
+  home/           styles for the static home page, 404 page and shared home visuals
   domain/         pure TypeScript, no UI dependencies
     units/        metres ↔ feet, formatting, lenient number parsing
     geometry/     vectors, polygon area, centroid, boundary distance, clipping helpers
@@ -145,13 +155,16 @@ src/
   styles/         design tokens and base styles
 public/
   sample-plans/   synthetic sample survey plan for trying photo import
+  screenshots/    committed synthetic workspace preview used on the home page
+  icons/          generated PNG home-screen icons (192 px and 512 px)
+  apple-touch-icon.png, og-image.png, site.webmanifest, robots.txt, sitemap.xml, favicon.svg
   ocr/            OCR worker, WASM and English model; generated at postinstall, gitignored
 docs/
   About.md        product vision and background
   OCR-EVALUATION.md  privacy-safe aggregate accuracy and fresh-clone validation report
   CHANGELOG.md    running changelog
   visual-changelog/  timestamped screenshots + index
-scripts/          visual changelog capture, OCR asset vendoring and repository archiving
+scripts/          site asset generation, visual changelog capture, OCR asset vendoring and repository archiving
 ```
 
 The stack is TypeScript (strict), React 19, Vite, and Vitest, with [`polygon-clipping`](https://github.com/mfogel/polygon-clipping) for polygon boolean operations, [`tesseract.js`](https://github.com/naptha/tesseract.js) with the `@tesseract.js-data/eng` model for local OCR, and Playwright for the visual changelog.

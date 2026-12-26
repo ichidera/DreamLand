@@ -32,12 +32,15 @@ npm run build       # typecheck + production build
 
 ## Project map
 
+- `index.html` — static, crawlable home page at `/` (no JavaScript, no external requests). Its Open Graph, canonical and JSON-LD URLs use the `__SITE_URL__` token replaced at build time from `VITE_SITE_URL` (default `https://ichidera.github.io/DreamLand/`).
+- `app/index.html` — Vite entry for the planner at `/app/`, with matching metadata; `404.html` is the helpful not-found page served with a real `404` status.
+- `src/home/` — home-page and not-found styles, using the shared design tokens.
 - `src/domain/` — pure TypeScript, **no React or DOM imports**. Unit conversion, geometry, bearing parsing, traverse solving, draft evaluation, photo-reading candidates/import contracts, fit checks and resize geometry live here, with tests next to the code (`*.test.ts`).
 - `src/features/` — UI features grouped by concern: `survey-entry`, `import` (experimental owner-selected crop reader with whole-page fallback, zoomable photo stage, tap-to-assign, optional corrections log), `plot-view` (including `projection/` for the 3D perspective illustration), `workspace`, `export`, `layouts`.
 - `src/ui/` — small shared UI primitives.
 - `src/app/` — app shell, state and autosave wiring.
 - `src/styles/` — design tokens and base styles.
-- `public/` — static assets. `sample-plans/` holds the synthetic sample; `ocr/` is generated at install and ignored.
+- `public/` — static assets. `sample-plans/` holds the synthetic sample; `screenshots/workspace-preview.jpg`, `og-image.png`, `apple-touch-icon.png` and `icons/` are generated from a synthetic demo with `npm run site:assets`; `site.webmanifest`, `robots.txt` and `sitemap.xml` are committed; `ocr/` is generated at install and ignored.
 - `docs/` — background, changelog, visual changelog.
 - `scripts/` — helper scripts. New scripts belong here and should be described in `scripts/README.md`.
 

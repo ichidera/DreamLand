@@ -6,9 +6,16 @@ const STEPS: ReadonlyArray<{ id: AppStep; number: string; label: string }> = [
 ];
 
 export function AppHeader({ step }: { step: AppStep }) {
+  const homeHref = import.meta.env.BASE_URL || '/';
+
   return (
     <header className="app-header">
-      <div className="brand">
+      <a
+        className="brand"
+        href={homeHref}
+        aria-label="DreamLand home"
+        title="Back to the DreamLand home page"
+      >
         <span className="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="36" height="36" focusable="false">
             <rect width="64" height="64" rx="15" fill="#1f5b45" />
@@ -30,7 +37,7 @@ export function AppHeader({ step }: { step: AppStep }) {
           <span className="brand-name">DreamLand</span>
           <span className="brand-tag">See your vision for your land</span>
         </span>
-      </div>
+      </a>
 
       <nav className="steps" aria-label="Progress">
         {STEPS.map((item, index) => (

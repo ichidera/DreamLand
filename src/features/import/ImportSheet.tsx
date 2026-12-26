@@ -710,7 +710,8 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
           ref={fileInputRef}
           type="file"
           accept="image/jpeg,image/png,image/webp,image/bmp"
-          className="sr-only"
+          hidden
+          aria-label="Choose a survey plan photo"
           onChange={handleFileInput}
           tabIndex={-1}
           data-testid="import-file-input"
