@@ -108,6 +108,7 @@ export default function App() {
   const [compareId, setCompareId] = useState<string | null>(null);
   const [importUndo, setImportUndo] = useState<ImportUndoBackup | null>(() => readImportUndoBackup());
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [projectResetKey, setProjectResetKey] = useState(0);
 
   const evaluation = useMemo(() => evaluateSurveyDraft(draft), [draft]);
   const geometry = evaluation.geometry;
@@ -372,6 +373,9 @@ export default function App() {
     setImportFlags([]);
     setCompareId(null);
     setViewMode('flat');
+    // An imported project must not inherit the previous plot's 3D orbit, even
+    // when both projects happen to share the same outline geometry.
+    setProjectResetKey((key) => key + 1);
     const importedEvaluation = evaluateSurveyDraft(project.working.draft);
     setScreen(importedEvaluation.geometry ? 'workspace' : 'entry');
     if (!merged.persisted) {
@@ -402,6 +406,7 @@ export default function App() {
     setImportFlags([]);
     setCompareId(null);
     setViewMode('flat');
+    setProjectResetKey((key) => key + 1);
     if (!evaluateSurveyDraft(backup.working.draft).geometry) setScreen('entry');
     return {
       ok: true,
@@ -476,6 +481,7 @@ export default function App() {
             canUndo={history.canUndo}
             canRedo={history.canRedo}
             shapeNote={shapeNote}
+            projectResetKey={projectResetKey}
             onViewModeChange={setViewMode}
             onRenamePlot={handleRenamePlot}
             onBack={handleBackToEntry}

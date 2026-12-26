@@ -282,6 +282,9 @@ export function PlotCanvas({
   const handleItemPointerDown = (event: ReactPointerEvent<SVGGElement>, item: VisionItem) => {
     if (measuring) return;
     if (!onSelectItem && !onMoveItems) return;
+    // A second finger never starts a competing item drag. Let it bubble to the
+    // SVG, which either starts a two-finger pinch or ignores it.
+    if (dragRef.current || pointersRef.current.size > 0) return;
     event.stopPropagation();
     const additive = event.shiftKey || event.ctrlKey || event.metaKey || multiSelectMode;
     const alreadySelected = selectionSet.has(item.id);
@@ -328,6 +331,7 @@ export function PlotCanvas({
     handle: ResizeHandle,
   ) => {
     if (!onUpdateItem || !transform || viewMode !== 'flat' || item.locked || measuring) return;
+    if (dragRef.current || pointersRef.current.size > 0) return;
     event.stopPropagation();
     if (!selectionSet.has(item.id)) onSelectItem?.(item.id);
     dragRef.current = {
@@ -349,11 +353,46 @@ export function PlotCanvas({
     return { x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0) };
   };
 
+  const beginPinch = (
+    firstPointerId: number,
+    first: PointerPoint,
+    secondPointerId: number,
+    second: PointerPoint,
+  ) => {
+    panRef.current = null;
+    orbitRef.current = null;
+    pointersRef.current.set(firstPointerId, { x: first.x, y: first.y });
+    pointersRef.current.set(secondPointerId, { x: second.x, y: second.y });
+    capturePointer(firstPointerId);
+    capturePointer(secondPointerId);
+    pinchRef.current = {
+      pointerIds: [firstPointerId, secondPointerId],
+      startDistance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
+      startMidpoint: svgPoint((first.x + second.x) / 2, (first.y + second.y) / 2),
+      startView: viewState,
+    };
+  };
+
   const handleBackgroundPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (measuring) {
       if (event.button !== 0 || !transform) return;
       const world = screenToWorld(transform, svgPoint(event.clientX, event.clientY));
       setMeasurePoints((previous) => (previous.length >= 2 ? [world] : [...previous, world]));
+      return;
+    }
+    const activeDrag = dragRef.current;
+    if (activeDrag && activeDrag.pointerId !== event.pointerId) {
+      // A second finger during a still gesture turns it into pinch zoom
+      // instead of letting item drag or pan/orbit fight for the same touch.
+      if (activeDrag.kind === 'move' && !activeDrag.moved && zoomable && event.button === 0) {
+        dragRef.current = null;
+        beginPinch(
+          activeDrag.pointerId,
+          { x: activeDrag.startClientX, y: activeDrag.startClientY },
+          event.pointerId,
+          { x: event.clientX, y: event.clientY },
+        );
+      }
       return;
     }
     onSelectItem?.(null);
@@ -385,14 +424,7 @@ export function PlotCanvas({
       const entries = [...pointers.entries()];
       const [firstId, first] = entries[0]!;
       const [secondId, second] = entries[1]!;
-      panRef.current = null;
-      orbitRef.current = null;
-      pinchRef.current = {
-        pointerIds: [firstId, secondId],
-        startDistance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
-        startMidpoint: svgPoint((first.x + second.x) / 2, (first.y + second.y) / 2),
-        startView: viewState,
-      };
+      beginPinch(firstId, first, secondId, second);
     }
   };
 

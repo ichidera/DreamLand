@@ -7,6 +7,7 @@ import type { QuickAddId, StarterLayoutId } from '../../domain/vision/starter-la
 import type { ItemKind, VisionItem, VisionItemPatch } from '../../domain/vision/types';
 import { Notice } from '../../ui/Notice';
 import { SegmentedControl } from '../../ui/SegmentedControl';
+import { useCoarsePointer } from '../../ui/useCoarsePointer';
 import { ProjectFileControls, type ProjectImportOutcome, type UndoImportOutcome } from '../layouts/ProjectFileControls';
 import { SavedLayoutsPanel } from '../layouts/SavedLayouts';
 import type { ImportUndoBackup, SavedLayout } from '../layouts/layout-storage';
@@ -63,6 +64,8 @@ export interface WorkspaceScreenProps {
   canUndo: boolean;
   canRedo: boolean;
   shapeNote: string | null;
+  /** Incremented when a project is imported or restored via Undo import. */
+  projectResetKey?: number;
   onViewModeChange: (mode: PlotViewMode) => void;
   onRenamePlot: (name: string) => void;
   onBack: () => void;
@@ -99,6 +102,7 @@ export function WorkspaceScreen({
   canUndo,
   canRedo,
   shapeNote,
+  projectResetKey = 0,
   onViewModeChange,
   onRenamePlot,
   onBack,
@@ -130,6 +134,7 @@ export function WorkspaceScreen({
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [showHelp, setShowHelp] = useState(readHelpVisible);
   const [cameraAngles, setCameraAngles] = useState<CameraAngles>(DEFAULT_CAMERA_ANGLES);
+  const coarsePointer = useCoarsePointer();
   const fit = useMemo(() => computeFit(geometry, items), [geometry, items]);
   const geometryKey = useMemo(
     () => geometry.vertices.map((vertex) => `${vertex.x.toFixed(4)},${vertex.y.toFixed(4)}`).join(';'),
@@ -148,7 +153,7 @@ export function WorkspaceScreen({
 
   useEffect(() => {
     setCameraAngles(DEFAULT_CAMERA_ANGLES);
-  }, [geometryKey]);
+  }, [geometryKey, projectResetKey]);
 
   const handleDownloadImage = () => {
     void import('../export/export-image')
@@ -190,13 +195,14 @@ export function WorkspaceScreen({
     setMultiSelectMode((previous) => !previous);
   };
 
+  const zoomHint = coarsePointer ? 'pinch to zoom' : 'scroll or pinch to zoom';
   const canvasHint = measureMode
     ? 'Measure: click or tap two points on the plot to see the distance between them. Click again to start a new measurement.'
     : isPerspective
-      ? '3D illustration · drag empty space to orbit · drag items along the ground · scroll or pinch to zoom'
+      ? `3D illustration · drag empty space to orbit · drag items along the ground · ${zoomHint}`
       : multiSelectMode
         ? 'Select many is on: tap items to add or remove them. Press and drag a selected item to move the group together.'
-        : 'Drag items to move · corner handles resize · scroll or pinch to zoom · drag empty space to pan';
+        : `Drag items to move · corner handles resize · ${zoomHint} · drag empty space to pan`;
 
   return (
     <>
@@ -276,7 +282,8 @@ export function WorkspaceScreen({
                 </li>
                 <li>
                   Switch to <strong>3D</strong> for a perspective illustration; drag empty space there to
-                  orbit or tilt it. Flat view stays the source of truth for scale and fit checks.
+                  orbit or tilt it, or pinch with two fingers to zoom. Flat view stays the source of truth
+                  for scale and fit checks.
                 </li>
                 <li>
                   Your work saves in this browser automatically. Use <strong>Export project file</strong> on
