@@ -29,6 +29,21 @@ describe('starter layouts', () => {
     }
   });
 
+  it('gives the family-home starter a styled gable house', () => {
+    const items = buildStarterLayout('family-home', PLOT, 'm');
+    const house = items.find((item) => item.kind === 'building');
+    expect(house?.shape).toBe('rect');
+    if (!house || house.shape !== 'rect') throw new Error('expected a house');
+    expect(house.style).toEqual({
+      roof: 'gable',
+      pitchDeg: 30,
+      ridge: 'long',
+      wallColor: 'sage',
+      roofColor: 'slate',
+      windows: true,
+    });
+  });
+
   it('scales starter layouts for a smaller plot', () => {
     const small = geometryFromCoordinates([
       { x: 0, y: 0 },

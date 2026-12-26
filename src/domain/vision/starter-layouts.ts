@@ -1,6 +1,11 @@
 import { boundingBox } from '../geometry/vec';
 import { polygonCentroid } from '../geometry/polygon';
 import { roundPosition, createItem, applyItemPatch, nextItemLabel, type ItemKind, type VisionItem } from './types';
+import {
+  DEFAULT_GABLE_PITCH_DEG,
+  DEFAULT_RIDGE_DIRECTION,
+  type BuildingStyle,
+} from './building-style';
 import type { LengthUnit } from '../units/units';
 import type { PlotGeometry } from '../survey/traverse';
 
@@ -47,6 +52,15 @@ export const QUICK_ADD_PRESETS: readonly QuickAddDefinition[] = [
   { id: 'farm-bed', label: 'Farm bed', description: 'Adds two crop beds and a tree.' },
 ];
 
+const FAMILY_HOME_STYLE: BuildingStyle = {
+  roof: 'gable',
+  pitchDeg: DEFAULT_GABLE_PITCH_DEG,
+  ridge: DEFAULT_RIDGE_DIRECTION,
+  wallColor: 'sage',
+  roofColor: 'slate',
+  windows: true,
+};
+
 interface Frame {
   minX: number;
   minY: number;
@@ -76,6 +90,7 @@ function makeRect(
   unit: LengthUnit,
   created: VisionItem[],
   rotationDeg = 0,
+  style?: BuildingStyle,
 ): VisionItem {
   const base = createItem(kind, unit, { x: roundPosition(x), y: roundPosition(y) }, label);
   const patched = applyItemPatch(base, {
@@ -84,6 +99,7 @@ function makeRect(
     widthM,
     depthM,
     rotationDeg,
+    ...(style !== undefined ? { style } : {}),
   });
   created.push(patched);
   return patched;
@@ -136,6 +152,8 @@ export function buildStarterLayout(id: StarterLayoutId, geometry: PlotGeometry, 
       scaledDepth(unit === 'ft' ? 30 * 0.3048 : 9, frame, 0.31),
       unit,
       created,
+      0,
+      FAMILY_HOME_STYLE,
     );
     makeRect(
       'road',
