@@ -1,4 +1,5 @@
 import type { Vec2 } from '../../../domain/geometry/vec';
+import type { RoofGeometry } from '../../../domain/vision/roof';
 import type { Vec3 } from './project';
 
 /** Direction toward a fixed southwest sun, high enough to keep shadows readable. */
@@ -69,5 +70,20 @@ export function buildingShadowPolygon(footprint: Vec2[], heightM: number): Vec2[
     x: point.x + offset.x,
     y: point.y + offset.y,
   }));
+  return convexHull([...footprint, ...shifted]);
+}
+
+/**
+ * Ground shadow of a styled roof: convex hull of the footprint plus the
+ * sun-shifted shadows of every roof envelope vertex (eaves, ridge and apex).
+ */
+export function roofShadowPolygon(
+  footprint: Vec2[],
+  roof: Pick<RoofGeometry, 'points'>,
+): Vec2[] {
+  const shifted = roof.points.map((point) => {
+    const offset = shadowOffset(point.z);
+    return { x: point.x + offset.x, y: point.y + offset.y };
+  });
   return convexHull([...footprint, ...shifted]);
 }

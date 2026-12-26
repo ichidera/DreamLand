@@ -1,14 +1,10 @@
 import { polygonCentroid } from '../../../domain/geometry/polygon';
-import type { Vec2 } from '../../../domain/geometry/vec';
+import type { Vec2, Vec3 } from '../../../domain/geometry/vec';
 import { fitView, type ViewTransform } from '../view';
 
-export type PlotViewMode = 'flat' | 'perspective';
+export type { Vec3 } from '../../../domain/geometry/vec';
 
-export interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
-}
+export type PlotViewMode = 'flat' | 'perspective';
 
 /** Orbit angles for the 3D illustration camera. */
 export interface CameraAngles {
@@ -100,6 +96,15 @@ export function cameraDepth(camera: OrbitCamera, point: Vec3): number {
     camera.distanceM -
     (rx * camera.direction.x + ry * camera.direction.y + rz * camera.direction.z)
   );
+}
+
+/** World-space eye point of the orbit camera. */
+export function cameraPosition(camera: OrbitCamera): Vec3 {
+  return {
+    x: camera.target.x + camera.direction.x * camera.distanceM,
+    y: camera.target.y + camera.direction.y * camera.distanceM,
+    z: camera.target.z + camera.direction.z * camera.distanceM,
+  };
 }
 
 /** Ground-plane depth of a plan point (z = 0); larger values are farther away. */

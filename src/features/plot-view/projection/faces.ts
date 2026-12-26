@@ -1,14 +1,19 @@
 import type { Vec2 } from '../../../domain/geometry/vec';
+import type { RoofFace } from '../../../domain/vision/roof';
 import {
   cameraDepth,
+  cameraPosition,
   edgeFacesViewer,
   type OrbitCamera,
   type Vec3,
 } from './project';
 import { sunExposure } from './shadows';
+import { sortFarToNear } from './sort';
 
 export interface BuildingFace {
   key: string;
+  /** Footprint edge index (CCW) this wall rises from. */
+  wallIndex: number;
   /** Depth of the face midpoint; larger values are drawn first. */
   depth: number;
   groundA: Vec2;
@@ -42,6 +47,7 @@ export function visibleBuildingFaces(
     const normal: Vec3 = { x: dy / length, y: -dx / length, z: 0 };
     faces.push({
       key: `face-${i}`,
+      wallIndex: i,
       depth: cameraDepth(camera, {
         x: (a.x + b.x) / 2,
         y: (a.y + b.y) / 2,
@@ -56,4 +62,22 @@ export function visibleBuildingFaces(
     });
   }
   return faces.sort((first, second) => second.depth - first.depth);
+}
+
+/** True when the polygon's outward normal points toward the camera position. */
+export function roofFaceFacesCamera(face: RoofFace, camera: OrbitCamera): boolean {
+  const eye = cameraPosition(camera);
+  const toEyeX = eye.x - face.center.x;
+  const toEyeY = eye.y - face.center.y;
+  const toEyeZ = eye.z - face.center.z;
+  const dot = face.normal.x * toEyeX + face.normal.y * toEyeY + face.normal.z * toEyeZ;
+  return dot > 1e-7;
+}
+
+/** Culls roof faces turned away from the camera and sorts them far-to-near. */
+export function visibleRoofFaces(faces: readonly RoofFace[], camera: OrbitCamera): RoofFace[] {
+  return sortFarToNear(
+    faces.filter((face) => roofFaceFacesCamera(face, camera)),
+    (face) => cameraDepth(camera, face.center),
+  );
 }

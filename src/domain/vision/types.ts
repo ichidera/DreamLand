@@ -1,6 +1,16 @@
 import type { Vec2 } from '../geometry/vec';
 import { uid } from '../shared/ids';
 import { METRES_PER_FOOT, type LengthUnit } from '../units/units';
+import { normalizeBuildingStyle, type BuildingStyle } from './building-style';
+
+export type {
+  BuildingStyle,
+  ResolvedBuildingStyle,
+  RidgeDirection,
+  RoofColorId,
+  RoofType,
+  WallColorId,
+} from './building-style';
 
 export type RectKind = 'building' | 'road' | 'path' | 'pool' | 'lawn' | 'crop';
 export type CircleKind = 'tree' | 'plant';
@@ -28,8 +38,10 @@ export interface RectItem extends ItemBase {
   depthM: number;
   /** Counter-clockwise rotation in degrees, viewed north-up. */
   rotationDeg: number;
-  /** Building height in metres; only used by the 3D illustration. */
+  /** Building height to eaves in metres; only used by the 3D illustration. */
   heightM?: number;
+  /** Optional 3D house style; absent keeps the original unstyled flat box. */
+  style?: BuildingStyle;
 }
 
 export interface CircleItem extends ItemBase {
@@ -317,6 +329,7 @@ export type VisionItemPatch = Partial<{
   heightM: number;
   lengthM: number;
   locked: boolean;
+  style: BuildingStyle;
 }>;
 
 export function applyItemPatch(item: VisionItem, patch: VisionItemPatch): VisionItem {
@@ -350,6 +363,10 @@ export function applyItemPatch(item: VisionItem, patch: VisionItemPatch): Vision
     canHaveHeight && patch.heightM !== undefined
       ? Math.max(patch.heightM, MIN_ITEM_HEIGHT_M)
       : item.heightM;
+  const nextStyle =
+    item.kind === 'building' && patch.style !== undefined
+      ? normalizeBuildingStyle(patch.style) ?? item.style
+      : item.style;
   return {
     ...item,
     ...lockedPatch,
@@ -360,5 +377,6 @@ export function applyItemPatch(item: VisionItem, patch: VisionItemPatch): Vision
     depthM: patch.depthM !== undefined ? Math.max(patch.depthM, MIN_ITEM_SIZE_M) : item.depthM,
     rotationDeg: patch.rotationDeg ?? item.rotationDeg,
     ...(nextHeight !== undefined ? { heightM: nextHeight } : {}),
+    ...(item.kind === 'building' && nextStyle !== undefined ? { style: nextStyle } : {}),
   };
 }

@@ -1,4 +1,5 @@
 import { formatEditable, fromMetres, type LengthUnit } from '../../domain/units/units';
+import type { BuildingPresetId } from '../../domain/vision/building-presets';
 import { QUICK_ADD_PRESETS, type QuickAddId } from '../../domain/vision/starter-layouts';
 import {
   defaultCircleDiameterM,
@@ -9,6 +10,7 @@ import {
   type ItemKind,
 } from '../../domain/vision/types';
 import { KindIcon } from '../../ui/KindIcon';
+import { BuildingPresetPicker } from './building/BuildingPresetPicker';
 
 function sizeLabel(kind: ItemKind, unit: LengthUnit): string {
   const unitLabel = unit === 'ft' ? 'ft' : 'm';
@@ -26,10 +28,12 @@ export function ItemPalette({
   unit,
   onAdd,
   onQuickAdd,
+  onAddBuildingPreset,
 }: {
   unit: LengthUnit;
   onAdd: (kind: ItemKind) => void;
   onQuickAdd: (id: QuickAddId) => void;
+  onAddBuildingPreset: (id: BuildingPresetId) => void;
 }) {
   return (
     <section className="panel-section">
@@ -54,6 +58,14 @@ export function ItemPalette({
           </button>
         ))}
       </div>
+
+      <h4 className="palette-subhead">House presets</h4>
+      <BuildingPresetPicker
+        unit={unit}
+        onSelect={onAddBuildingPreset}
+        testIdPrefix="palette-preset"
+        intent="add"
+      />
 
       <h4 className="palette-subhead">One item at a time</h4>
       <div className="palette-grid">

@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 const DEFAULT_MAX_HISTORY = 60;
 const COALESCE_WINDOW_MS = 700;
 
-interface HistoryState<T> {
+export interface HistoryState<T> {
   doc: T;
   past: T[];
   future: T[];
@@ -14,6 +14,36 @@ export interface UpdateOptions {
   history?: boolean;
   /** Consecutive updates with the same key inside a short window collapse into one undo step. */
   coalesceKey?: string;
+}
+
+interface HistoryUpdateFlags {
+  history?: boolean;
+  coalesce?: boolean;
+}
+
+function historyWithNextDoc<T>(
+  state: HistoryState<T>,
+  nextDoc: T,
+  flags: HistoryUpdateFlags,
+  maxHistory: number,
+): HistoryState<T> {
+  if (nextDoc === state.doc) return state;
+  let { past, future } = state;
+  if (flags.history !== false) {
+    if (!flags.coalesce) past = [...past, state.doc].slice(-maxHistory);
+    future = [];
+  }
+  return { doc: nextDoc, past, future };
+}
+
+/** Pure history transition used by the hook and by undo-step tests. */
+export function applyHistoryUpdate<T>(
+  state: HistoryState<T>,
+  updater: (current: T) => T,
+  flags: HistoryUpdateFlags = {},
+  maxHistory = DEFAULT_MAX_HISTORY,
+): HistoryState<T> {
+  return historyWithNextDoc(state, updater(state.doc), flags, maxHistory);
 }
 
 export interface HistoryControls<T> {
@@ -51,9 +81,9 @@ export function useHistoryState<T>(initial: T, maxHistory = DEFAULT_MAX_HISTORY)
       const current = stateRef.current;
       const nextDoc = updater(current.doc);
       if (nextDoc === current.doc) return;
-      let { past, future } = current;
-      if (options?.history !== false && transactionRef.current === null) {
-        let coalesce = false;
+      const historyEnabled = options?.history !== false && transactionRef.current === null;
+      let coalesce = false;
+      if (historyEnabled) {
         if (options?.coalesceKey) {
           const now = Date.now();
           const last = coalesceRef.current;
@@ -62,10 +92,8 @@ export function useHistoryState<T>(initial: T, maxHistory = DEFAULT_MAX_HISTORY)
         } else {
           coalesceRef.current = null;
         }
-        if (!coalesce) past = pushPast(past, current.doc);
-        future = [];
       }
-      commitState({ doc: nextDoc, past, future });
+      commitState(historyWithNextDoc(current, nextDoc, { history: historyEnabled, coalesce }, maxHistory));
     },
     [commitState, maxHistory],
   );

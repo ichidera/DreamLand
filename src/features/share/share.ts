@@ -42,6 +42,7 @@ export function buildShareSummary({
     `Land use: ${landUse}`,
     `Items: ${itemCount} · ${fit.itemsOutside.length} outside or crossing · ${fit.overlapPairs.length} ${fit.overlapPairs.length === 1 ? 'overlap' : 'overlaps'}`,
     `View: ${viewLabel}`,
+    ...(viewMode === 'perspective' ? ['Note: Illustration, not to scale.'] : []),
     '',
     DISCLAIMER_TEXT,
     'Made locally with DreamLand — no data uploaded.',

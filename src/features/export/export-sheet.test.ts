@@ -58,6 +58,7 @@ describe('ExportSheet', () => {
     );
     expect(markup).toContain('3D illustration (not to scale)');
     expect(markup).toContain('3D view is an illustration only');
+    expect(markup).toContain('Illustration, not to scale');
     expect(markup).toContain('Family house · House');
     expect(markup).toContain('Mango tree · Tree');
     expect(markup).toContain('Garden fence · Fence');

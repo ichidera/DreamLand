@@ -2,6 +2,7 @@ import type { EdgeDraftRow, PointDraftRow, SurveyDraft } from '../../domain/surv
 import { createSimpleDraft, type SimpleDraft } from '../../domain/survey/simple-draft';
 import { uid } from '../../domain/shared/ids';
 import type { VisionItem } from '../../domain/vision/types';
+import { normalizeBuildingStyle } from '../../domain/vision/building-style';
 
 export interface SavedLayout {
   id: string;
@@ -191,7 +192,46 @@ function isItem(value: unknown): value is VisionItem {
 }
 
 export function normalizeItem(value: unknown): VisionItem | null {
-  return isItem(value) ? value : null;
+  if (!isItem(value)) return null;
+  const record = value as unknown as Record<string, unknown>;
+  const base = {
+    id: record.id as string,
+    kind: record.kind as VisionItem['kind'],
+    label: record.label as string,
+    x: record.x as number,
+    y: record.y as number,
+    ...(record.locked !== undefined ? { locked: record.locked as boolean } : {}),
+  };
+  if (record.shape === 'circle') {
+    return {
+      ...base,
+      kind: record.kind as 'tree' | 'plant',
+      shape: 'circle',
+      diameterM: record.diameterM as number,
+      ...(record.heightM !== undefined ? { heightM: record.heightM as number } : {}),
+    };
+  }
+  if (record.shape === 'line') {
+    return {
+      ...base,
+      kind: 'fence',
+      shape: 'line',
+      lengthM: record.lengthM as number,
+      rotationDeg: record.rotationDeg as number,
+    };
+  }
+  const kind = record.kind as 'building' | 'road' | 'path' | 'pool' | 'lawn' | 'crop';
+  const style = kind === 'building' ? normalizeBuildingStyle(record.style) : undefined;
+  return {
+    ...base,
+    kind,
+    shape: 'rect',
+    widthM: record.widthM as number,
+    depthM: record.depthM as number,
+    rotationDeg: record.rotationDeg as number,
+    ...(record.heightM !== undefined ? { heightM: record.heightM as number } : {}),
+    ...(style ? { style } : {}),
+  };
 }
 
 export function normalizeSavedLayout(value: unknown): SavedLayout | null {

@@ -48,5 +48,6 @@ describe('share summary', () => {
     expect(text.split('\n')[0]).toBe('My plot — DreamLand layout');
     expect(text).toContain('sq\u00A0ft');
     expect(text).toContain('View: 3D illustration (not to scale)');
+    expect(text).toContain('Illustration, not to scale');
   });
 });

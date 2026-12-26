@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '../../../domain/geometry/vec';
+import { buildingOpenings, openingWorldCorners } from '../../../domain/vision/facade';
+import { buildingRoofGeometry } from '../../../domain/vision/roof';
 import { worldToScreen } from '../view';
 import { mixHex } from './colors';
-import { visibleBuildingFaces } from './faces';
+import { roofFaceFacesCamera, visibleBuildingFaces, visibleRoofFaces } from './faces';
 import {
+  cameraDepth,
+  cameraPosition,
   createOrbitCamera,
   DEFAULT_CAMERA_ANGLES,
   depthOf,
@@ -21,6 +25,7 @@ import {
 import {
   buildingShadowPolygon,
   convexHull,
+  roofShadowPolygon,
   shadowOffset,
   sunExposure,
 } from './shadows';
@@ -220,5 +225,137 @@ describe('mixHex', () => {
     expect(mixHex('#000000', '#ffffff', 0.5)).toBe('#808080');
     expect(mixHex('#123456', '#ffffff', 0)).toBe('#123456');
     expect(mixHex('#123456', '#ffffff', 4)).toBe('#ffffff');
+  });
+});
+
+function pointInCCWPolygon(polygon: Vec2[], point: Vec2): boolean {
+  for (let index = 0; index < polygon.length; index += 1) {
+    const a = polygon[index]!;
+    const b = polygon[(index + 1) % polygon.length]!;
+    const cross = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+    if (cross < -1e-7) return false;
+  }
+  return true;
+}
+
+describe('styled roof faces, culling and shadows', () => {
+  const square = [
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 8 },
+    { x: 0, y: 8 },
+  ];
+
+  it('keeps unit normals and culls roof faces across camera angles', () => {
+    const roofs = [
+      buildingRoofGeometry(square, 3, { roof: 'gable', pitchDeg: 30, ridge: 'long' }),
+      buildingRoofGeometry(square, 3, { roof: 'hip', pitchDeg: 25 }),
+    ];
+    const angles: CameraAngles[] = [
+      DEFAULT_CAMERA_ANGLES,
+      { yawDeg: 215, pitchDeg: 40 },
+      { yawDeg: 95, pitchDeg: 25 },
+      { yawDeg: 310, pitchDeg: 70 },
+    ];
+    for (const roof of roofs) {
+      const signatures = new Set<string>();
+      for (const anglesValue of angles) {
+        const camera = createOrbitCamera(square, anglesValue);
+        const visible = visibleRoofFaces(roof.faces, camera);
+        const visibleKeys = new Set(visible.map((face) => face.key));
+        expect(visible.length).toBeGreaterThan(0);
+        signatures.add(visible.map((face) => face.key).sort().join(','));
+        for (const face of roof.faces) {
+          expect(Math.hypot(face.normal.x, face.normal.y, face.normal.z)).toBeCloseTo(1, 9);
+          const expectedVisible = roofFaceFacesCamera(face, camera);
+          expect(visibleKeys.has(face.key)).toBe(expectedVisible);
+          const eye = cameraPosition(camera);
+          const towardEye = {
+            x: eye.x - face.center.x,
+            y: eye.y - face.center.y,
+            z: eye.z - face.center.z,
+          };
+          const dot =
+            face.normal.x * towardEye.x + face.normal.y * towardEye.y + face.normal.z * towardEye.z;
+          expect(expectedVisible).toBe(dot > 1e-7);
+        }
+        for (let index = 1; index < visible.length; index += 1) {
+          expect(cameraDepth(camera, visible[index - 1]!.center)).toBeGreaterThanOrEqual(
+            cameraDepth(camera, visible[index]!.center) - 1e-9,
+          );
+        }
+      }
+      expect(signatures.size).toBeGreaterThan(1);
+    }
+  });
+
+  it('hides the roof slope turned away from a low camera', () => {
+    const roof = buildingRoofGeometry(square, 3, { roof: 'gable', pitchDeg: 30, ridge: 'long' });
+    const south = createOrbitCamera(square, { yawDeg: 0, pitchDeg: 10 });
+    const north = createOrbitCamera(square, { yawDeg: 180, pitchDeg: 10 });
+    expect(visibleRoofFaces(roof.faces, south).map((face) => face.key)).toEqual(['slope-s-minus']);
+    expect(visibleRoofFaces(roof.faces, north).map((face) => face.key)).toEqual(['slope-s-plus']);
+  });
+
+  it('shades tilted roof normals differently from flat roofs', () => {
+    const roof = buildingRoofGeometry(square, 3, { roof: 'gable', pitchDeg: 30, ridge: 'long' });
+    const southSlope = roof.faces.find((face) => face.key === 'slope-s-minus')!;
+    const northSlope = roof.faces.find((face) => face.key === 'slope-s-plus')!;
+    const flatExposure = sunExposure({ x: 0, y: 0, z: 1 });
+    expect(sunExposure(southSlope.normal)).toBeGreaterThan(flatExposure);
+    expect(flatExposure).toBeGreaterThan(sunExposure(northSlope.normal));
+    expect(sunExposure(northSlope.normal)).toBeGreaterThan(0);
+    expect(sunExposure(southSlope.normal)).toBeLessThanOrEqual(1);
+  });
+
+  it('contains shifted eave and ridge/apex vertices in the roof shadow hull', () => {
+    const roofs = [
+      buildingRoofGeometry(square, 3, { roof: 'gable', pitchDeg: 30, ridge: 'long' }),
+      buildingRoofGeometry(square, 3, { roof: 'hip', pitchDeg: 25 }),
+    ];
+    for (const roof of roofs) {
+      const hull = roofShadowPolygon(square, roof);
+      expect(hull.length).toBeGreaterThanOrEqual(4);
+      for (const corner of square) {
+        expect(pointInCCWPolygon(hull, corner)).toBe(true);
+      }
+      for (const point of roof.points) {
+        const offset = shadowOffset(point.z);
+        expect(pointInCCWPolygon(hull, { x: point.x + offset.x, y: point.y + offset.y })).toBe(true);
+      }
+      const ridgePoint = roof.ridgeLine!.start;
+      const ridgeOffset = shadowOffset(ridgePoint.z);
+      expect(ridgePoint.z).toBeGreaterThan(3);
+      expect(pointInCCWPolygon(hull, { x: ridgePoint.x + ridgeOffset.x, y: ridgePoint.y + ridgeOffset.y })).toBe(
+        true,
+      );
+    }
+  });
+
+  it('projects each opening corner separately so perspective changes window edges', () => {
+    const footprint = square;
+    const openings = buildingOpenings(footprint, 3, true);
+    const window = openings.find((opening) => opening.kind === 'window' && opening.wallIndex === 0)!;
+    expect(window).toBeDefined();
+    const corners = openingWorldCorners(footprint, window);
+    const camera = createOrbitCamera(footprint, DEFAULT_CAMERA_ANGLES);
+    const projected = corners.map((corner) => projectWorld(camera, corner));
+    const heightAtStart = Math.hypot(
+      projected[3]!.x - projected[0]!.x,
+      projected[3]!.y - projected[0]!.y,
+    );
+    const heightAtEnd = Math.hypot(projected[2]!.x - projected[1]!.x, projected[2]!.y - projected[1]!.y);
+    expect(heightAtStart).toBeGreaterThan(0);
+    expect(heightAtEnd).toBeGreaterThan(0);
+    expect(Math.abs(heightAtStart - heightAtEnd)).toBeGreaterThan(1e-4);
+    const wallSlope = {
+      x: projected[1]!.x - projected[0]!.x,
+      y: projected[1]!.y - projected[0]!.y,
+    };
+    const topSlope = {
+      x: projected[2]!.x - projected[3]!.x,
+      y: projected[2]!.y - projected[3]!.y,
+    };
+    expect(Math.abs(wallSlope.x * topSlope.y - wallSlope.y * topSlope.x)).toBeGreaterThan(1e-5);
   });
 });

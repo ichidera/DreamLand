@@ -5,6 +5,14 @@ import { createEmptyDraft, evaluateSurveyDraft, type SurveyDraft } from '../doma
 import type { DemoSurvey } from '../domain/survey/demo-surveys';
 import { shapeEstimateNote } from '../domain/survey/simple-draft';
 import {
+  applyBuildingPreset,
+  applyBuildingPresetToItems,
+  applyBuildingStylePatchToItems,
+  getBuildingPreset,
+  type BuildingPresetId,
+} from '../domain/vision/building-presets';
+import type { BuildingStyle } from '../domain/vision/building-style';
+import {
   buildQuickAdd,
   buildStarterLayout,
   type QuickAddId,
@@ -77,6 +85,7 @@ const GEOMETRY_PATCH_KEYS = new Set([
   'diameterM',
   'heightM',
   'lengthM',
+  'style',
 ]);
 
 interface WorkspaceDoc {
@@ -244,6 +253,27 @@ export default function App() {
     if (addedId) setSelectedIds([addedId]);
   };
 
+  const handleAddBuildingPreset = (presetId: BuildingPresetId) => {
+    if (!geometry) return;
+    const preset = getBuildingPreset(presetId);
+    if (!preset) return;
+    const centre = polygonCentroid(geometry.vertices);
+    let addedId: string | null = null;
+    history.update((current) => {
+      const slot = current.items.length % CASCADE_SLOTS;
+      const target = {
+        x: roundPosition(centre.x + slot * CASCADE_STEP_M),
+        y: roundPosition(centre.y - slot * CASCADE_STEP_M),
+      };
+      const base = createItem('building', current.draft.unit, target, nextItemLabel('building', current.items));
+      if (base.shape !== 'rect') return current;
+      const item = applyBuildingPreset(base, preset);
+      addedId = item.id;
+      return { ...current, items: [...current.items, item] };
+    });
+    if (addedId) setSelectedIds([addedId]);
+  };
+
   const handleQuickAdd = (id: QuickAddId) => {
     if (!geometry) return;
     let addedIds: string[] = [];
@@ -278,6 +308,33 @@ export default function App() {
       },
       { coalesceKey },
     );
+  };
+
+  const handleUpdateItemsStyle = (ids: string[], patch: Partial<BuildingStyle>) => {
+    if (ids.length === 0) return;
+    const keys = Object.keys(patch).filter((key) => patch[key as keyof BuildingStyle] !== undefined);
+    if (keys.length === 0) return;
+    const idSet = new Set(ids);
+    const coalesceKey =
+      keys.length === 1 && keys[0] === 'pitchDeg'
+        ? `style-pitch:${[...idSet].sort().join(',')}`
+        : undefined;
+    history.update(
+      (current) => {
+        const result = applyBuildingStylePatchToItems(current.items, idSet, patch);
+        return result.changed ? { ...current, items: result.items } : current;
+      },
+      coalesceKey ? { coalesceKey } : undefined,
+    );
+  };
+
+  const handleApplyBuildingPreset = (ids: string[], presetId: BuildingPresetId) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    history.update((current) => {
+      const result = applyBuildingPresetToItems(current.items, idSet, presetId);
+      return result.changed ? { ...current, items: result.items } : current;
+    });
   };
 
   const handleMoveItems = (updates: Array<{ id: string; x: number; y: number }>) => {
@@ -487,9 +544,12 @@ export default function App() {
             onBack={handleBackToEntry}
             onSelect={handleSelect}
             onAddItem={handleAddItem}
+            onAddBuildingPreset={handleAddBuildingPreset}
             onQuickAdd={handleQuickAdd}
             onApplyStarter={handleApplyStarter}
             onUpdateItem={handleUpdateItem}
+            onUpdateItemsStyle={handleUpdateItemsStyle}
+            onApplyBuildingPreset={handleApplyBuildingPreset}
             onDuplicateItems={handleDuplicateItems}
             onRemoveItems={handleRemoveItems}
             onSetItemsLocked={handleSetItemsLocked}

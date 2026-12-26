@@ -726,7 +726,7 @@ export function PlotCanvas({
                 fontWeight={600}
                 fill={PLOT_COLORS.ink}
               >
-                3D view · illustration, not to scale
+                3D view · Illustration, not to scale
               </text>
             </g>
           ) : (

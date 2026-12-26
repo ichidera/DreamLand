@@ -4,8 +4,15 @@ import type { Vec2 } from '../../../domain/geometry/vec';
 import { cornerLabel } from '../../../domain/survey/labels';
 import type { PlotGeometry } from '../../../domain/survey/traverse';
 import type { LengthUnit } from '../../../domain/units/units';
+import {
+  ROOF_SWATCH_BY_ID,
+  WALL_SWATCH_BY_ID,
+  resolveBuildingStyle,
+} from '../../../domain/vision/building-style';
+import { buildingOpenings, openingWorldCorners } from '../../../domain/vision/facade';
 import type { FitSummary, PlacementStatus } from '../../../domain/vision/fit';
 import { fenceEndpoints, footprintPolygon } from '../../../domain/vision/footprint';
+import { buildingRoofGeometry } from '../../../domain/vision/roof';
 import {
   FENCE_HEIGHT_M,
   ITEM_META,
@@ -18,7 +25,7 @@ import {
 import { FONT_SANS, PLOT_COLORS } from '../plot-style';
 import { worldToScreen, type ViewTransform } from '../view';
 import { mixHex } from './colors';
-import { visibleBuildingFaces } from './faces';
+import { visibleBuildingFaces, visibleRoofFaces } from './faces';
 import {
   depthOf,
   projectGround,
@@ -27,7 +34,7 @@ import {
   type OrbitCamera,
   type Vec3,
 } from './project';
-import { buildingShadowPolygon, shadowOffset } from './shadows';
+import { buildingShadowPolygon, roofShadowPolygon, shadowOffset, sunExposure } from './shadows';
 import { sortFarToNear } from './sort';
 
 export interface PerspectiveSceneProps {
@@ -52,9 +59,25 @@ const SHADOW_CIRCLE_SEGMENTS = 18;
 const TRUNK_COLOR = '#6b5136';
 const HIGHLIGHT_WHITE = '#ffffff';
 const WALL_SHADE_COLOR = '#2c2a24';
+const ROOF_SHADE_COLOR = '#221d19';
 const WALL_SHADE_MIN = 0.12;
 const WALL_SHADE_RANGE = 0.24;
+const ROOF_SHADE_MIN = 0.08;
+const ROOF_SHADE_RANGE = 0.34;
+const WALL_OUTLINE_MIX = 0.5;
+const ROOF_OUTLINE_MIX = 0.55;
 const ROOF_HIGHLIGHT_MIX = 0.1;
+const FLAT_ROOF_INSET_SCALE = 0.86;
+const FLAT_ROOF_INSET_OPACITY = 0.55;
+const FLAT_ROOF_INSET_WIDTH_PX = 1;
+const ROOF_STROKE_WIDTH_PX = 1.6;
+const GABLE_STROKE_WIDTH_PX = 1.25;
+const WINDOW_FILL = '#dce9eb';
+const WINDOW_STROKE = '#3b4c4a';
+const WINDOW_STROKE_WIDTH_PX = 1.15;
+const DOOR_FILL = '#754b38';
+const DOOR_STROKE = '#3b281e';
+const DOOR_STROKE_WIDTH_PX = 1.25;
 const FENCE_MID_RAIL_FRACTION = 0.55;
 const FENCE_POST_SPACING_M = 2.5;
 const FENCE_MAX_POSTS = 18;
@@ -208,6 +231,146 @@ interface RenderContext {
   heightCache: Map<string, number>;
 }
 
+function drawStyledBuilding(
+  item: RectItem,
+  heightM: number,
+  selected: boolean,
+  ctx: RenderContext,
+): { node: ReactNode; outline: Outline; label?: ReactNode } {
+  const { transform, camera } = ctx;
+  const style = resolveBuildingStyle(item.style);
+  const footprintWorld = footprintPolygon(item);
+  const groundScreen = footprintWorld.map((point) => screenGround(transform, camera, point));
+  const roofGeometry = buildingRoofGeometry(footprintWorld, heightM, item.style);
+  const wallSwatch = WALL_SWATCH_BY_ID[style.wallColor];
+  const roofSwatch = ROOF_SWATCH_BY_ID[style.roofColor];
+  const wallStroke = mixHex(wallSwatch.hex, WALL_SHADE_COLOR, WALL_OUTLINE_MIX);
+  const roofStroke = mixHex(roofSwatch.hex, ROOF_SHADE_COLOR, ROOF_OUTLINE_MIX);
+  const shadowPath = closedPath(
+    roofShadowPolygon(footprintWorld, roofGeometry).map((point) =>
+      screenGround(transform, camera, point),
+    ),
+  );
+  const wallFaces = visibleBuildingFaces(footprintWorld, heightM, camera);
+  const visibleWallIndices = new Set(wallFaces.map((face) => face.wallIndex));
+  const roofFaces = visibleRoofFaces(roofGeometry.faces, camera);
+
+  const wallNodes = wallFaces.map((face) => {
+    const shade = WALL_SHADE_MIN + (1 - face.exposure) * WALL_SHADE_RANGE;
+    const points = [
+      screenGround(transform, camera, face.groundA),
+      screenGround(transform, camera, face.groundB),
+      screenPoint(transform, camera, face.roofB),
+      screenPoint(transform, camera, face.roofA),
+    ];
+    return (
+      <path
+        key={face.key}
+        d={closedPath(points)}
+        fill={mixHex(wallSwatch.hex, WALL_SHADE_COLOR, shade)}
+        stroke={wallStroke}
+        strokeWidth={1.25}
+        strokeLinejoin="round"
+      />
+    );
+  });
+
+  const openingNodes = (style.windows ? buildingOpenings(footprintWorld, heightM, true) : [])
+    .filter((opening) => visibleWallIndices.has(opening.wallIndex))
+    .map((opening) => {
+      const corners = openingWorldCorners(footprintWorld, opening);
+      if (corners.length < 4) return null;
+      const isDoor = opening.kind === 'door';
+      return (
+        <path
+          key={opening.key}
+          data-opening={opening.kind}
+          d={closedPath(corners.map((point) => screenPoint(transform, camera, point)))}
+          fill={isDoor ? DOOR_FILL : WINDOW_FILL}
+          stroke={isDoor ? DOOR_STROKE : WINDOW_STROKE}
+          strokeWidth={isDoor ? DOOR_STROKE_WIDTH_PX : WINDOW_STROKE_WIDTH_PX}
+          strokeLinejoin="round"
+        />
+      );
+    });
+
+  const roofNodes = roofFaces.map((face) => {
+    const isGable = face.kind === 'gable';
+    const baseColor = isGable ? wallSwatch.hex : roofSwatch.hex;
+    const shadeColor = isGable ? WALL_SHADE_COLOR : ROOF_SHADE_COLOR;
+    const shade = isGable
+      ? WALL_SHADE_MIN + (1 - sunExposure(face.normal)) * WALL_SHADE_RANGE
+      : ROOF_SHADE_MIN + (1 - sunExposure(face.normal)) * ROOF_SHADE_RANGE;
+    return (
+      <path
+        key={face.key}
+        data-roof-face={face.kind}
+        d={closedPath(
+          face.vertices.map((point) => screenPoint(transform, camera, point)),
+        )}
+        fill={mixHex(baseColor, shadeColor, shade)}
+        stroke={isGable ? wallStroke : roofStroke}
+        strokeWidth={isGable ? GABLE_STROKE_WIDTH_PX : ROOF_STROKE_WIDTH_PX}
+        strokeLinejoin="round"
+      />
+    );
+  });
+
+  const flatInsetPath =
+    style.roof === 'flat'
+      ? closedPath(
+          (() => {
+            const centre = polygonCentroid(footprintWorld);
+            return footprintWorld.map((point) =>
+              screenPoint(transform, camera, {
+                x: centre.x + (point.x - centre.x) * FLAT_ROOF_INSET_SCALE,
+                y: centre.y + (point.y - centre.y) * FLAT_ROOF_INSET_SCALE,
+                z: heightM,
+              }),
+            );
+          })(),
+        )
+      : null;
+
+  const centreWorld = polygonCentroid(footprintWorld);
+  const roofCentre = screenPoint(transform, camera, {
+    x: centreWorld.x,
+    y: centreWorld.y,
+    z: roofGeometry.topHeightM,
+  });
+  const labelFootprint = footprintWorld.map((point) =>
+    screenPoint(transform, camera, { x: point.x, y: point.y, z: roofGeometry.topHeightM }),
+  );
+
+  return {
+    node: (
+      <>
+        <path d={shadowPath} fill={SHADOW_FILL} />
+        {wallNodes}
+        {openingNodes}
+        {roofNodes}
+        {flatInsetPath && (
+          <path
+            data-flat-roof-inset="true"
+            d={flatInsetPath}
+            fill="none"
+            stroke={roofStroke}
+            strokeWidth={FLAT_ROOF_INSET_WIDTH_PX}
+            strokeOpacity={FLAT_ROOF_INSET_OPACITY}
+            strokeLinejoin="round"
+            pointerEvents="none"
+          />
+        )}
+      </>
+    ),
+    outline: { kind: 'path', d: closedPath(groundScreen) },
+    label:
+      selected || isLargeEnough(labelFootprint)
+        ? labelNode(item.label, roofCentre.x, roofCentre.y)
+        : undefined,
+  };
+}
+
 function drawRectItem(
   item: RectItem,
   selected: boolean,
@@ -220,6 +383,7 @@ function drawRectItem(
 
   if (item.kind === 'building') {
     const heightM = ctx.heightCache.get(item.id) ?? 0;
+    if (item.style) return drawStyledBuilding(item, heightM, selected, ctx);
     const roofScreen = footprintWorld.map((point) =>
       screenPoint(transform, camera, { x: point.x, y: point.y, z: heightM }),
     );

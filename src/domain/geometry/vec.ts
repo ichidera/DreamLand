@@ -6,6 +6,13 @@ export interface Vec2 {
   y: number;
 }
 
+/** World-space point in metres (x = east, y = north, z = up). */
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export function vec(x: number, y: number): Vec2 {
   return { x, y };
 }

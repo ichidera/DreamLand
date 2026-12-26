@@ -253,7 +253,8 @@ export function ExportSheet({
       )}
       {isPerspective ? (
         <text x={MARGIN_X} y={FOOTER_TOP - 22} fontSize={12.5} fill={PLOT_COLORS.muted}>
-          3D view is an illustration only — switch to Flat for scale, bearings and distances.
+          3D view is an illustration only — Illustration, not to scale — switch to Flat for scale, bearings
+          and distances.
         </text>
       ) : (
         <>

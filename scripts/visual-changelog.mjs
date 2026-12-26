@@ -10,11 +10,11 @@
  * owner-selected crop reading on the synthetic sample plan beside the
  * assignment table, the flat workspace, resize handles, workspace zoom/pan,
  * side-by-side saved-layout comparison, local sharing, the 3D illustration
- * view and both export styles.
+ * view with a styled gable house and both export styles.
  *
  * Usage:
- *   npm run visual:changelog -- v0.5.0
- *   PW_CHANNEL=chrome npm run visual:changelog -- v0.5.0   (optional browser override)
+ *   npm run visual:changelog -- v0.6.0
+ *   PW_CHANNEL=chrome npm run visual:changelog -- v0.6.0   (optional browser override)
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -149,6 +149,13 @@ async function captureImport(page) {
   await page.waitForTimeout(300);
 }
 
+async function styleHome(page) {
+  await page.getByTestId('inspector-roof-gable').click();
+  await page.getByTestId('inspector-wall-sage').click();
+  await page.getByTestId('inspector-roof-color-slate').click();
+  await page.getByTestId('inspector-windows').check();
+}
+
 async function main() {
   await mkdir(OUT_DIR, { recursive: true });
   const server = await preview({
@@ -255,6 +262,7 @@ async function main() {
     // Positions are chosen so every item sits comfortably inside the five-sided
     // demo plot with clear gaps between them.
     await placeRect({ kind: 'building', label: 'Home', width: 13, depth: 9, east: 23, north: -14, height: 4.2 });
+    await styleHome(page);
     await placeRect({ kind: 'road', label: 'Drive', width: 18, depth: 3.5, east: 23, north: -34, rotation: 0 });
     await placeRect({ kind: 'lawn', label: 'Lawn', width: 15, depth: 12, east: 8, north: -18 });
     // First saved option has only Home, Drive and Lawn so comparing it with the

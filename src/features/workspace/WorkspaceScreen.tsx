@@ -3,6 +3,8 @@ import type { SurveyDraft } from '../../domain/survey/draft';
 import type { PlotGeometry } from '../../domain/survey/traverse';
 import { formatArea, type LengthUnit } from '../../domain/units/units';
 import { computeFit } from '../../domain/vision/fit';
+import type { BuildingPresetId } from '../../domain/vision/building-presets';
+import type { BuildingStyle } from '../../domain/vision/building-style';
 import type { QuickAddId, StarterLayoutId } from '../../domain/vision/starter-layouts';
 import type { ItemKind, VisionItem, VisionItemPatch } from '../../domain/vision/types';
 import { Notice } from '../../ui/Notice';
@@ -71,9 +73,12 @@ export interface WorkspaceScreenProps {
   onBack: () => void;
   onSelect: (id: string | null, options?: { additive?: boolean }) => void;
   onAddItem: (kind: ItemKind) => void;
+  onAddBuildingPreset: (presetId: BuildingPresetId) => void;
   onQuickAdd: (id: QuickAddId) => void;
   onApplyStarter: (id: StarterLayoutId) => void;
   onUpdateItem: (id: string, patch: VisionItemPatch) => void;
+  onUpdateItemsStyle: (ids: string[], patch: Partial<BuildingStyle>) => void;
+  onApplyBuildingPreset: (ids: string[], presetId: BuildingPresetId) => void;
   onDuplicateItems: (ids: string[]) => void;
   onRemoveItems: (ids: string[]) => void;
   onSetItemsLocked: (ids: string[], locked: boolean) => void;
@@ -108,9 +113,12 @@ export function WorkspaceScreen({
   onBack,
   onSelect,
   onAddItem,
+  onAddBuildingPreset,
   onQuickAdd,
   onApplyStarter,
   onUpdateItem,
+  onUpdateItemsStyle,
+  onApplyBuildingPreset,
   onDuplicateItems,
   onRemoveItems,
   onSetItemsLocked,
@@ -199,7 +207,7 @@ export function WorkspaceScreen({
   const canvasHint = measureMode
     ? 'Measure: click or tap two points on the plot to see the distance between them. Click again to start a new measurement.'
     : isPerspective
-      ? `3D illustration · drag empty space to orbit · drag items along the ground · ${zoomHint}`
+      ? `Illustration, not to scale · drag empty space to orbit · drag items along the ground · ${zoomHint}`
       : multiSelectMode
         ? 'Select many is on: tap items to add or remove them. Press and drag a selected item to move the group together.'
         : `Drag items to move · corner handles resize · ${zoomHint} · drag empty space to pan`;
@@ -302,7 +310,12 @@ export function WorkspaceScreen({
             <div className="card side-card">
               <StarterLayoutsPanel onApply={onApplyStarter} hasItems={items.length > 0} />
               <div className="panel-divider" />
-              <ItemPalette unit={unit} onAdd={onAddItem} onQuickAdd={onQuickAdd} />
+              <ItemPalette
+                unit={unit}
+                onAdd={onAddItem}
+                onQuickAdd={onQuickAdd}
+                onAddBuildingPreset={onAddBuildingPreset}
+              />
               <div className="panel-divider" />
               <SavedLayoutsPanel
                 layouts={layouts}
@@ -447,6 +460,8 @@ export function WorkspaceScreen({
                     item={selectedItem}
                     unit={unit}
                     onUpdate={(patch) => onUpdateItem(selectedItem.id, patch)}
+                    onUpdateStyle={(patch) => onUpdateItemsStyle([selectedItem.id], patch)}
+                    onApplyBuildingPreset={(presetId) => onApplyBuildingPreset([selectedItem.id], presetId)}
                     onDuplicate={() => onDuplicateItems([selectedItem.id])}
                     onRemove={() => onRemoveItems([selectedItem.id])}
                   />
@@ -457,6 +472,11 @@ export function WorkspaceScreen({
                 <>
                   <MultiSelectionPanel
                     items={selectedItems}
+                    unit={unit}
+                    onUpdateStyle={(patch) => onUpdateItemsStyle(selectedItems.map((item) => item.id), patch)}
+                    onApplyBuildingPreset={(presetId) =>
+                      onApplyBuildingPreset(selectedItems.map((item) => item.id), presetId)
+                    }
                     onDuplicate={() => onDuplicateItems(selectedItems.map((item) => item.id))}
                     onSetLocked={(locked) => onSetItemsLocked(selectedItems.map((item) => item.id), locked)}
                     onRemove={() => onRemoveItems(selectedItems.map((item) => item.id))}
