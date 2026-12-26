@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — DreamLand</title>
+    <meta
+      name="description"
+      content="DreamLand Privacy Policy: local-only planning, browser storage, GitHub Pages hosting, local photo reading and optional data contributions."
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="application-name" content="DreamLand" />
+    <meta name="theme-color" content="#1f5b45" />
+    <link rel="canonical" href="__SITE_URL__legal/privacy/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/features/legal/legal.css" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DreamLand" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="Privacy Policy — DreamLand" />
+    <meta
+      property="og:description"
+      content="Local-only planning, browser storage, GitHub Pages hosting logs, local photo reading and the optional, off-by-default data contribution choice."
+    />
+    <meta property="og:url" content="__SITE_URL__legal/privacy/" />
+    <meta property="og:image" content="__SITE_URL__og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="DreamLand — see your vision for your land, with a synthetic demo plot shown in the planner"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Privacy Policy — DreamLand" />
+    <meta
+      name="twitter:description"
+      content="Local-only planning, browser storage, GitHub Pages hosting logs, local photo reading and the optional, off-by-default data contribution choice."
+    />
+    <meta name="twitter:image" content="__SITE_URL__og-image.png" />
+    <meta
+      name="twitter:image:alt"
+      content="DreamLand — see your vision for your land, with a synthetic demo plot shown in the planner"
+    />
+  </head>
+  <body class="legal-page">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="legal-header">
+      <a class="legal-brand" href="../../" aria-label="DreamLand home">
+        <span class="legal-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="38" height="38" focusable="false">
+            <rect width="64" height="64" rx="15" fill="#1f5b45" />
+            <path
+              d="M14 44 L24 20 L40 16 L50 34 L36 48 Z"
+              fill="none"
+              stroke="#f4f1e8"
+              stroke-width="3.5"
+              stroke-linejoin="round"
+            />
+            <circle cx="24" cy="20" r="3.4" fill="#e8b86d" />
+          </svg>
+        </span>
+        <span class="legal-brand-text">
+          <span class="legal-brand-name">DreamLand</span>
+          <span class="legal-brand-tag">See your vision for your land.</span>
+        </span>
+      </a>
+      <nav class="legal-nav" aria-label="Main">
+        <a href="../../">Home</a>
+        <a href="../../app/">Open planner</a>
+        <a href="../privacy/" aria-current="page">Privacy Policy</a>
+        <a href="../terms/">Terms of Use</a>
+        <a href="../contribution/">Data contribution</a>
+      </nav>
+    </header>
+
+    <main class="legal-main" id="main-content">
+      <article class="legal-doc">
+        <p class="legal-eyebrow">Privacy Policy</p>
+        <h1>What DreamLand does with your data</h1>
+        <p class="legal-meta">Version 1.0 · Effective 26 December 2026</p>
+
+        <section class="legal-summary" aria-labelledby="summary-title">
+          <h2 id="summary-title">What this means for you</h2>
+          <ul>
+            <li>
+              <strong>Your plots, photos and layouts stay on your device today.</strong> DreamLand runs in your
+              browser. It has no accounts, no backend and no analytics.
+            </li>
+            <li>
+              <strong>Nothing is uploaded by DreamLand.</strong> No ads, trackers, third-party scripts, CDNs or
+              runtime calls to other sites. Your working plan and saved layouts are kept in this browser's local
+              storage so you can come back to them.
+            </li>
+            <li>
+              <strong>GitHub Pages hosts this site.</strong> Like any web host, GitHub receives visitor IP addresses and
+              request details. DreamLand does not see or use those hosting logs.
+            </li>
+            <li>
+              <strong>Photo reading happens on your device.</strong> The experimental plan-photo reader runs locally in
+              your browser and does not upload your photo.
+            </li>
+            <li>
+              <strong>Data contributions are optional and off by default.</strong> This version has no contribution
+              upload endpoint. The separate Data contribution screen lets you choose only corrected values and/or
+              small crops, review and remove items, and download a local JSON package to send yourself if you wish.
+              Nothing is sent automatically.
+            </li>
+          </ul>
+        </section>
+
+        <section id="stored">
+          <h2>What DreamLand stores on your device</h2>
+          <p>
+            DreamLand uses your browser's <code>localStorage</code> and does not keep these items on a server. The keys
+            currently used are:
+          </p>
+          <div class="legal-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">What</th>
+                  <th scope="col">When it is stored</th>
+                  <th scope="col">Local storage key</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Working plot and current layout</td>
+                  <td>
+                    As you enter plot details or use the planner. Includes plot name, measurements, placed items,
+                    styles and settings.
+                  </td>
+                  <td><code>dreamland.working.v1</code></td>
+                </tr>
+                <tr>
+                  <td>Saved layouts (up to 40)</td>
+                  <td>When you save a layout to compare or return to later.</td>
+                  <td><code>dreamland.layouts.v1</code></td>
+                </tr>
+                <tr>
+                  <td>Automatic Undo import copy</td>
+                  <td>
+                    Just before a project file import. Kept for 24 hours, replaced by the next import, and removed as
+                    soon as it expires or you undo the import.
+                  </td>
+                  <td><code>dreamland.import-undo.v1</code></td>
+                </tr>
+                <tr>
+                  <td>Dismissed tips flag</td>
+                  <td>When you hide the workspace Quick tips card.</td>
+                  <td><code>dreamland.workspaceHelp.v1</code></td>
+                </tr>
+                <tr>
+                  <td>Optional corrections log</td>
+                  <td>
+                    Only if you turn on the experimental photo reader's corrections log. Keeps up to 120 entries: field
+                    type, text before and after your correction, units, confidence if recorded, app version and an
+                    optional small JPEG crop around the corrected number.
+                  </td>
+                  <td>
+                    <code>dreamland.reader-corrections-consent.v1</code><br />
+                    <code>dreamland.reader-corrections.v1</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Data contribution choices</td>
+                  <td>
+                    Only after you use the Data contribution screen. Keeps whether you allowed selected items, which
+                    kinds of data you chose, your permission confirmation, any items you removed, the notice version
+                    and a random local contribution ID. Off by default.
+                  </td>
+                  <td><code>dreamland.contribution.v1</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            You can delete saved layouts, photo corrections and contribution choices in the app, or clear this site's
+            browser data. Clearing site data removes everything listed above from this browser. Project files and
+            downloaded contribution packages are ordinary files saved wherever you choose to put them; DreamLand
+            cannot delete those copies.
+          </p>
+        </section>
+
+        <section id="not-collected">
+          <h2>What DreamLand does not collect</h2>
+          <ul>
+            <li>No account, sign-up, password or email address is needed to use DreamLand.</li>
+            <li>
+              No analytics, usage tracking, telemetry, session replay, advertising, tracking pixels, social plug-ins
+              or device fingerprinting.
+            </li>
+            <li>No device location requests. DreamLand does not ask for or read your location.</li>
+            <li>
+              No cookies are set by DreamLand and no third-party fonts, scripts or content delivery networks are
+              loaded. The app requests only its own files from the site that serves it: for example the sample plan
+              if you press the sample button, and the bundled local OCR engine files if you start a photo read.
+            </li>
+            <li>
+              No real survey plans or personal details are needed to try the synthetic demo. Links to GitHub or other
+              sites take you away only when you click them, and those sites have their own privacy policies.
+            </li>
+          </ul>
+        </section>
+
+        <section id="hosting">
+          <h2>Hosting and server logs</h2>
+          <p>
+            DreamLand is a static site hosted on GitHub Pages. GitHub serves the pages, styles, scripts and icons to
+            your browser. Like any web host, GitHub receives the information your browser sends with those requests,
+            such as your IP address, browser type, requested URL, referring page and timestamps, and may keep logs
+            under GitHub's own privacy statement. DreamLand has no access to those hosting logs and does not use them.
+            Read GitHub's privacy statement at
+            <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+              >GitHub General Privacy Statement</a
+            >.
+          </p>
+          <p>
+            If the site is served from another domain, that host will similarly process standard request information
+            under its own policy.
+          </p>
+        </section>
+
+        <section id="photos">
+          <h2>Photos you choose to import</h2>
+          <p>
+            When you choose or drop a survey plan photo, it is opened and read in your browser only. The experimental
+            reader runs in a local Web Worker using files served from this site; it is not a cloud service. Only the
+            crop you draw (or, if you choose the whole-page fallback, that page image) is passed to that local reader
+            on your device. It is not uploaded to DreamLand or anyone else. The original photo is not saved in
+            DreamLand's storage and is not included in any file DreamLand generates.
+          </p>
+          <p>
+            If you turn on the optional corrections log, DreamLand keeps the corrected value and a small JPEG crop
+            around the chosen number in this browser's <code>localStorage</code> as described above. You can review,
+            export and delete those entries in the import screen. You can also leave the log off and use photo import
+            without saving any correction.
+          </p>
+        </section>
+
+        <section id="contributions">
+          <h2>Data contributions (optional, off by default)</h2>
+          <p>
+            <strong>Current status: no upload endpoint is connected.</strong> DreamLand does not run a contribution
+            server in this hosted version. The separate
+            <a href="../contribution/">Data contribution consent screen</a> lets you make a separate, optional choice.
+            It can prepare a JSON package on your device for you to review, remove items from, download and send
+            yourself if you choose. DreamLand does not send that package anywhere and makes no network request to
+            collect it. If no endpoint is added, nothing in that package leaves your device unless you send it
+            yourself, for example by email.
+          </p>
+          <h3>What the consent screen asks for</h3>
+          <ul>
+            <li>
+              <strong>Corrected values.</strong> Field type (distance, bearing or area), the text the reader produced
+              before your correction, the corrected text you entered, units, confidence if recorded, and app version.
+              No file name, plot name, date or local record ID is included.
+            </li>
+            <li>
+              <strong>Small crops around numbers.</strong> Small JPEG crops around the corrected number, generated in
+              your browser from the photo pixels by drawing onto a canvas and re-encoding. Re-encoding strips EXIF,
+              GPS and other image metadata. The original photo and its file name are not included.
+            </li>
+            <li>
+              <strong>Not requested:</strong> whole plan photos, your layouts, or information about how you use the
+              app. If that ever changes, DreamLand will ask separately and update this policy and the consent screen
+              first.
+            </li>
+          </ul>
+          <p>
+            You must confirm that you own the plan photos or have permission to share them. <strong>Only share plans
+            you own or have permission to share.</strong>
+          </p>
+          <h3>Names, details and "anonymous"</h3>
+          <p>
+            Small crops can still show owner names, plot numbers, QR codes, stamps, handwritten notes, neighbours'
+            details or a property's location. We do not call contributions "anonymous": a plot's shape, size and
+            visible details can identify a property. Before using a received crop for labelling, we remove names and
+            contact details that are visible, but removal and blurring are not perfect. Review every crop yourself
+            and remove any item you do not want to share before you download or send a package.
+          </p>
+          <h3>Purpose, recipients and no selling</h3>
+          <p>
+            DreamLand asks for consent for one specific purpose: <strong>to improve the app's ability to read plan
+            photos</strong>. If DreamLand later wants another use, it will update this policy and the consent screen
+            and ask you again; old consent will not be reused. If you send a package, only the DreamLand maintainer
+            receives it, through the email provider used to deliver your message, and uses it for that purpose.
+            We do not share it with researchers or other third parties, do not publish it in a dataset or model,
+            and do not use it to train someone else's model or sell it, or use it for advertising, without asking
+            you separately. It may be disclosed only if the law requires it.
+          </p>
+          <p>
+            You keep ownership of your contribution. By sending a package, you give the DreamLand maintainer permission
+            to use the selected items only for that purpose, as summarised on the consent screen.
+          </p>
+          <h3>Retention, withdrawal and deletion</h3>
+          <p>
+            If you send a contribution package, raw crops and the email containing them are deleted once used for
+            labelling and in any event within 90 days of receipt. Corrected values and labels are kept for up to 12
+            months, then deleted or de-identified. Withdrawing stops future use and does not change how DreamLand
+            works. Turn off the consent switch on the Data contribution screen, or use <em>Delete what I've shared</em>
+            to clear your contribution choices, selection and random contribution ID from this browser. That button
+            does not delete your saved corrections log or plots, and it cannot recall a file you already downloaded
+            or emailed.
+          </p>
+          <p>
+            To ask us to delete a package you already sent or to withdraw consent, email
+            <a href="mailto:ichideraibekwe@gmail.com">ichideraibekwe@gmail.com</a> with the subject “Withdraw
+            contribution” and the contribution ID shown on the consent screen. We will delete what we hold within 30
+            days, except that once a contribution has been used to train or tune a model it cannot be taken back out
+            of that model. We will tell you if that limit applies.
+          </p>
+        </section>
+
+        <section id="retention">
+          <h2>Retention and deletion on your device</h2>
+          <ul>
+            <li>
+              Working plot, saved layouts, the corrections log and contribution choices stay in this browser until you
+              delete them in the app or clear this site's browser data.
+            </li>
+            <li>The automatic Undo import copy is kept for 24 hours and then removed or replaced by the next import.</li>
+            <li>
+              The corrections log is only written when you turn it on; you can delete individual corrections or clear
+              the log in the import screen.
+            </li>
+            <li>
+              Exported project files, downloaded contribution packages and print/share images are saved by you outside
+              DreamLand's storage and remain wherever you put them.
+            </li>
+          </ul>
+        </section>
+
+        <section id="sharing">
+          <h2>Sharing and selling</h2>
+          <p>
+            DreamLand never sells, rents or trades your data, and never uses it for advertising. DreamLand does not
+            share your plots, photos, layouts or contribution choices with third parties, researchers, advertisers or
+            data brokers. No contribution package is shared unless you choose to send it, and then only the DreamLand
+            maintainer receives it for the one stated purpose. The only service providers involved in delivering the
+            site are GitHub (static hosting) and, if you send an email, the email provider that carries and stores
+            it. Information may be disclosed if required by law.
+          </p>
+        </section>
+
+        <section id="children">
+          <h2>Under 18s</h2>
+          <p>
+            DreamLand is not directed to children under 18 and is not intended for their use. Do not use it or send a
+            data contribution if you are under 18. If you believe a child has sent us data, email
+            <a href="mailto:ichideraibekwe@gmail.com">ichideraibekwe@gmail.com</a> and we will delete it.
+          </p>
+        </section>
+
+        <section id="rights">
+          <h2>Your rights</h2>
+          <p>
+            Depending on where you live, privacy law may give you rights over personal data we hold about you.
+            DreamLand has no accounts and keeps working data on your device, so the main personal data it could hold
+            is an email and contribution package you choose to send.
+          </p>
+          <ul>
+            <li>
+              <strong>Nigeria — Nigeria Data Protection Act 2023 (NDPA):</strong> rights to be informed, access,
+              rectification, deletion, restriction, objection, data portability, withdraw consent at any time, and
+              complain to the Nigeria Data Protection Commission (NDPC).
+            </li>
+            <li>
+              <strong>European Union/EEA — General Data Protection Regulation (GDPR):</strong> rights of access,
+              rectification, erasure, restriction, objection, portability, to withdraw consent at any time, and to
+              lodge a complaint with your local supervisory authority. Where a contribution is sent, our lawful basis
+              is your consent.
+            </li>
+            <li>
+              <strong>California — CCPA/CPRA:</strong> rights to know/access, delete, correct, opt out of sale or
+              sharing, limit use of sensitive personal information, and non-discrimination. We do not sell personal
+              information or share it for cross-context behavioural advertising.
+            </li>
+          </ul>
+          <p>
+            To exercise any right, email
+            <a href="mailto:ichideraibekwe@gmail.com">ichideraibekwe@gmail.com</a> with enough detail for us to find
+            your email or contribution ID. We may need to confirm you sent the email before acting, and we will
+            respond within the time required by law. You can also complain to your local data protection authority
+            (in Nigeria, the NDPC; in the EU/EEA, your supervisory authority; in California, the California Attorney
+            General or California Privacy Protection Agency).
+          </p>
+        </section>
+
+        <section id="changes">
+          <h2>Changes to this policy</h2>
+          <p>
+            We may update this policy when DreamLand changes. The version and effective date appear at the top. If a
+            change is material — especially if a contribution upload endpoint is added or contributions are to be used
+            for another purpose — we will update this page and ask for consent again on the Data contribution screen
+            before using your data for the new purpose. Adding an upload endpoint would also update the app's
+            no-network statements.
+          </p>
+        </section>
+
+        <section id="contact">
+          <h2>Contact</h2>
+          <p>
+            Questions, privacy requests or complaints:
+            <a href="mailto:ichideraibekwe@gmail.com">ichideraibekwe@gmail.com</a>. See also the
+            <a href="../terms/">Terms of Use</a> and the <a href="../contribution/">Data contribution consent</a>
+            screen.
+          </p>
+        </section>
+      </article>
+    </main>
+
+    <footer class="legal-footer">
+      <div class="legal-footer-brand">
+        <a href="../../">DreamLand</a>
+        <span>For visualization only. Confirm boundaries with a licensed surveyor.</span>
+      </div>
+      <nav class="legal-footer-links" aria-label="Footer">
+        <a href="../../">Home</a>
+        <a href="../../app/">Planner</a>
+        <a href="../privacy/">Privacy Policy</a>
+        <a href="../terms/">Terms of Use</a>
+        <a href="../contribution/">Data contribution</a>
+        <a href="https://github.com/ichidera/DreamLand">GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>

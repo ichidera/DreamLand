@@ -10,7 +10,9 @@
  * owner-selected crop reading on the synthetic sample plan beside the
  * assignment table, the flat workspace, resize handles, workspace zoom/pan,
  * side-by-side saved-layout comparison, local sharing, the 3D illustration
- * view with a styled gable house and both export styles.
+ * view with a styled gable house and both export styles, then the static
+ * Privacy Policy and Terms of Use pages and the optional, off-by-default
+ * Data contribution consent screen.
  *
  * Usage:
  *   npm run visual:changelog -- v0.6.0
@@ -352,6 +354,23 @@ async function main() {
     console.log(
       `exported  ${view3dExportName}  (suggested: ${view3dDownload.suggestedFilename()})`,
     );
+
+    // 12–14 — Static legal pages and the optional contribution consent screen
+    // in its default, off-by-default state (fresh localStorage).
+    await page.evaluate(() => localStorage.clear());
+    const legalPages = [
+      [12, 'privacy-policy', 'legal/privacy/'],
+      [13, 'terms-of-use', 'legal/terms/'],
+      [14, 'contribution-consent', 'legal/contribution/'],
+    ];
+    for (const [index, label, relativePath] of legalPages) {
+      await page.goto(new URL(relativePath, url).href, { waitUntil: 'networkidle' });
+      await page.locator('h1').waitFor();
+      if (relativePath === 'legal/contribution/') {
+        await page.getByTestId('contribution-summary').waitFor();
+      }
+      await shot(index, label, { fullPage: true });
+    }
 
     if (pageErrors.length > 0) {
       console.error('Page errors during capture:');

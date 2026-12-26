@@ -637,6 +637,38 @@ body.home-page a:focus-visible {
   text-underline-offset: 2px;
 }
 
+.home-footer-legal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
+.home-footer-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--green-deep) !important;
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
+.home-privacy-card p.home-privacy-legal {
+  margin-top: 14px;
+  font-size: 13px;
+  color: rgba(246, 241, 229, 0.84);
+}
+
+.home-privacy-card .home-privacy-legal a {
+  color: #f6dca8 !important;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.home-privacy-card .home-privacy-legal a:hover {
+  color: #ffffff !important;
+}
+
 .home-main:focus {
   outline: none;
 }

@@ -50,6 +50,7 @@ import type {
 } from '../features/layouts/ProjectFileControls';
 import type { ProjectFile } from '../features/layouts/project-file';
 import { SurveyEntryScreen } from '../features/survey-entry/SurveyEntryScreen';
+import { LegalLinks } from '../features/legal/LegalLinks';
 import {
   IMPORT_BACKUP_FAILURE_MESSAGE,
   STORAGE_AUTOSAVE_FAILURE_MESSAGE,
@@ -590,6 +591,7 @@ export default function App() {
       )}
       <footer className="app-footer">
         <span>DreamLand · saved in this browser only — export a project file to back up</span>
+        <LegalLinks className="app-footer-links" />
         <span>Not a substitute for a licensed surveyor</span>
       </footer>
       {compareId && compareLayout && geometry && (

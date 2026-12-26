@@ -26,6 +26,7 @@ import {
   type SideRow,
 } from './assignment';
 import { makeCandidateCrop, recordCorrection } from './corrections';
+import { LegalLinks } from '../legal/LegalLinks';
 import { CORRECTION_STORAGE_FAILURE_MESSAGE } from '../../ui/storageMessages';
 import { createCropReader, type CropReader } from './reader/crop-ocr';
 import { isAcceptedImage, readPlanFromBitmap, type ReadProgress } from './reader/ocr';
@@ -990,6 +991,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
               Use these numbers <span aria-hidden="true">→</span>
             </button>
           </div>
+          <LegalLinks className="import-footer-legal" includeContribution={false} />
         </footer>
       </div>
     </div>

@@ -94,8 +94,8 @@ export default defineConfig(({ mode }) => {
     // GitHub Pages serves project sites under /<repository>/, while local dev
     // and root-domain hosting use '/'. Keep public asset URLs base-relative.
     base,
-    // Home, planner and 404 are separate static pages, so missing paths must
-    // return a real 404 rather than falling back to the app shell.
+    // Home, planner, legal pages and 404 are separate static pages, so missing
+    // paths must return a real 404 rather than falling back to the app shell.
     appType: 'mpa',
     plugins: [react(), siteMetadataPlugin(siteUrl), helpfulNotFoundPlugin()],
     build: {
@@ -104,6 +104,9 @@ export default defineConfig(({ mode }) => {
         input: {
           home: resolve(process.cwd(), 'index.html'),
           planner: resolve(process.cwd(), 'app/index.html'),
+          privacy: resolve(process.cwd(), 'legal/privacy/index.html'),
+          terms: resolve(process.cwd(), 'legal/terms/index.html'),
+          contribution: resolve(process.cwd(), 'legal/contribution/index.html'),
           notFound: resolve(process.cwd(), '404.html'),
         },
       },

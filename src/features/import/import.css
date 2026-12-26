@@ -1385,6 +1385,28 @@
   flex: none;
 }
 
+.import-footer-legal {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+}
+
+.import-footer-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--green-deep);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
+.import-footer-legal a:hover {
+  color: var(--green);
+}
+
 /* ---------- Motion ---------- */
 
 @keyframes import-spin {
