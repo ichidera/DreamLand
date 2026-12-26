@@ -8,7 +8,7 @@ Captures the timestamped screenshots in [`../docs/visual-changelog/`](../docs/vi
 
 ```bash
 npm run build
-npm run visual:changelog -- v0.4.0
+npm run visual:changelog -- v0.5.0
 ```
 
 The argument is the version prefix used in every filename for that run. The script starts Vite preview on `127.0.0.1`, opens the app in a headless browser, clears `localStorage`, captures the entry screens, loads the synthetic sample plan in the experimental photo-import dialog, draws three owner crop boxes around the first bearing, first distance and stated area, waits for the local crop reads, assigns the three readings and zooms the plan beside the assignment table, then places every item kind on the five-sided demo plot while saving Option A (first three items) and Option B (all nine), shows flat resize handles on a rotated Home, captures workspace zoom/pan, compares the current draft with Option A, opens the local share dialog and waits for its generated PNG preview, saves flat and 3D PNG exports, and records the 3D perspective illustration view. It exits non-zero if the page reported errors, ignoring Tesseract's known non-fatal `Detected N diacritics` model diagnostic.

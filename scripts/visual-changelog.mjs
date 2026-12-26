@@ -12,8 +12,8 @@
  * 3D illustration view and both export styles.
  *
  * Usage:
- *   npm run visual:changelog -- v0.4.0
- *   PW_CHANNEL=chrome npm run visual:changelog -- v0.4.0   (optional browser override)
+ *   npm run visual:changelog -- v0.5.0
+ *   PW_CHANNEL=chrome npm run visual:changelog -- v0.5.0   (optional browser override)
  */
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';

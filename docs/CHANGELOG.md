@@ -5,7 +5,9 @@ All notable changes to DreamLand are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-26
+
+Fifth milestone: merge `main`'s import safeguards, 24-hour **Undo import** and storage-failure warnings with simple shape entry, starter layouts, true orbiting 3D illustration, printable sheets, physical-phone touch verification and a static deployment path that produces a public link.
 
 ### Added
 
@@ -18,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Storage failures are never silent:** `writeWorkingState`, layout save/delete/merge, the pre-import backup and the optional corrections log now report failed writes. The app shows a persistent alert (and inline messages where the action failed) explaining that browser storage is full or blocked and pointing to **Export project file** to keep a backup; failed layout merges still keep the merged result in memory so it can be exported immediately.
 - **Honest roadmap in the README:** an **An honest roadmap** section separates planned/being-explored work (photo-import refinements, owner-entered setback guides first among boundary helpers, easement annotations and curved boundaries) from what is deliberately out of scope for v1 (slope, contours, drainage and hillside suitability, which move up only if owners ask around drainage or building on hills). Setback and boundary helpers are framed as the owner's visual input, never legal advice or a planning determination.
 - **Printable / Save as PDF sheet:** a print-only A4 landscape sheet (`PrintSheet.tsx`) reuses `ExportSheet` for plot layout, plot size, legend, scale bar/north arrow or perspective note, shape-estimate banner and the mandatory notice. Print CSS isolates the sheet so it prints as one page; the workspace adds **Print / Save PDF** using the browser print dialog (choose Save as PDF). No new dependency was added.
-- **Phone/touch and accessibility improvements:** coarse-pointer hit radius (48 px diameter) and larger visual resize handles, touch-sized controls and inputs, responsive single-column layout, and a fix for a mobile entry-grid min-content feedback loop that previously caused the preview canvas and form to keep widening. Added a dismissible first-run Quick tips panel (`dreamland.workspaceHelp.v1`), a simple-mode **Starter rectangle** sample plot, plainer copy across entry/workspace/fit/inspector, a skip link, focus-visible styles, modal focus trap/restoration, keyboard-operable draw grid, stronger muted-text contrast, screen-reader labels/live announcements and reduced-motion support.
+- **Deployment path for a public link:** `.github/workflows/deploy-pages.yml` typechecks, tests, builds and deploys `dist/` to GitHub Pages on `main` pushes or manual `workflow_dispatch` (previewable from `feat/3d-view` without merging it into `main`). `vite.config.ts` accepts `VITE_BASE_PATH` (normalising leading/trailing slashes) so `base`, the synthetic sample plan and the local `ocr/` asset URLs work under a repository subpath; no backend or runtime fetch is added. README documents enabling Pages and a quick-tunnel route for an immediate temporary public link from a local production build.
+- **Phone/touch and accessibility improvements:** coarse-pointer hit radius (48 px diameter) and larger visual resize handles, touch-sized controls and inputs, responsive single-column layout, and a fix for a mobile entry-grid min-content feedback loop that previously caused the preview canvas and form to keep widening. Coarse-pointer hints now say **pinch to zoom** instead of scroll-or-pinch, and the Quick tips note two-finger pinch. A physical-phone check on a connected Android handset (Xiaomi `2201122G`, Android 13, Chrome 104, synthetic demo data, real touch events dispatched over ADB/CDP to the locally served production build) verified that single-finger 3D touch orbit and empty-canvas pan in flat view do not conflict: orbit changes the camera while zoom stays 100%, an item drag moves ground coordinates without orbiting, Flat from 3D keeps its view, switching from flat to 3D resets canvas zoom/pan, and a two-finger pinch beginning on an item zooms (to 194%) without moving the item. Added a dismissible first-run Quick tips panel (`dreamland.workspaceHelp.v1`), a simple-mode **Starter rectangle** sample plot, plainer copy across entry/workspace/fit/inspector, a skip link, focus-visible styles, modal focus trap/restoration, keyboard-operable draw grid, stronger muted-text contrast, screen-reader labels/live announcements and reduced-motion support.
 - After a missed crop, photo import explains when the crop or photo resolution is likely too small and suggests zooming in or retaking the photo (`cropLikelyTooSmall` / `isLowResolutionPhoto` helpers, with named 16 px crop-side and 1024 px photo long-edge thresholds).
 - Photo import now warns as soon as a loaded photo has a long edge of 1024 px or less (“This photo is quite small… try a larger photo”), before the owner starts drawing. The empty state lists capture tips: hold the phone flat above the plan, use even light, fill the frame, and photograph the plan in sections so the numbers are large.
 - The photo stage has 90° rotate-left / rotate-right controls; **Reset** restores zoom, pan and rotation. Boxes drawn in a rotated view map back to source coordinates before OCR and candidate overlays map into the rotated view.
@@ -27,15 +30,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The old **Perspective (2.5D)** view is now the **3D** view in the workspace toggle, canvas tag, hints, inspector height note, export subtitle/note and share summary. The 3D camera resets when the plot shape changes or **Reset** is pressed, and stays put while renaming the plot or switching between Flat and 3D.
+- The old **Perspective (2.5D)** view is now the **3D** view in the workspace toggle, canvas tag, hints, inspector height note, export subtitle/note and share summary. The 3D camera resets when the plot shape changes, when a project is imported or restored with **Undo import**, or when **Reset** is pressed, and stays put while renaming the plot or switching between Flat and 3D.
 - Rotated photo views are fitted to the viewport without upscaling small images; nearest-point/tap boxes and drag boxes use display orientation then convert to source coordinates. The existing experimental label, local-only operation, owner confirmation and boundary notice are unchanged.
 - PNG/share exports now optionally include the shape-estimate note when the plot was entered as a four-sided sides+area estimate or grid sketch; the estimate note and print banner use stronger "not a surveyed boundary" wording, and the mandatory notice is unchanged.
 - The **Import project file** control is a real keyboard-focusable button triggering the local file input rather than a non-focusable label.
-- Unit tests extended to **23 files / 195 tests** (3D orbit projection, true perspective foreshortening, ground unprojection, orbit clamping, building face visibility/sun shading, convex-hull shadows and 3D export sheet with estimate banner; simple-draft shapes/units/estimate notes, project-file parse/serialize, layout conflict merging, two-import undo snapshot overwrite, undo-backup retention/expiry, nearly full storage refusing the extra Undo copy while still allowing the working plot to be replaced, storage-write failure reporting, corrections storage errors, snapping, starter layouts and printable/export sheet banner, plus updated existing tests). Desktop and mobile-viewport/touch-emulated browser smoke checks covered entry shapes and draw grid, starter/quick-add/Option B, undo/redo, snapping guides, measure, multi-select group drag, lock, rename, project export/import, conflict-preserving merge, sequential imports with Undo restoring the plot from just before the latest import, undo expiry hiding the control, nearly-full storage fallback (export-first advice and Import without Undo copy), simulated-full storage warnings for autosave/layouts/import/corrections, PNG/share export, print-estimate banner fit and print PDF page count. Desktop browser checks also covered 3D orbiting, Reset, 3D ground dragging, 3D export and estimate banner rendering in 3D export/print.
+- Unit tests extended to **23 files / 202 tests** (3D orbit projection, true perspective foreshortening, ground unprojection, orbit clamping, building face visibility/sun shading, convex-hull shadows and 3D export sheet with estimate banner; simple-draft shapes/units/estimate notes, project-file parse/serialize, layout conflict merging, two-import undo snapshot overwrite, undo-backup retention/expiry, nearly full storage refusing the extra Undo copy while still allowing the working plot to be replaced, storage-write failure reporting, corrections storage errors, snapping, starter layouts and printable/export sheet banner, plus updated existing tests). Desktop browser checks covered 3D orbit/Reset/ground dragging, estimate banners on entry/workspace/3D export/print sheet (including print-media banner layout in the printable SVG and PDF), same-geometry import and Undo import restoring the default camera, and subpath hosting under `/DreamLand/` (assets, synthetic sample plan and local OCR files loading with no root-relative leaks). A physical Android phone check verified single-finger 3D orbit, item ground drag, flat pan, Flat↔3D view switching, touch hint copy and item-origin pinch zoom with no console errors. Earlier browser checks covered entry shapes and draw grid, starter/quick-add/Option B, undo/redo, snapping guides, measure, multi-select group drag, lock, rename, project export/import, conflict-preserving merge, sequential imports with Undo restoring the plot from just before the latest import, undo expiry hiding the control, nearly-full storage fallback (export-first advice and Import without Undo copy), simulated-full storage warnings for autosave/layouts/import/corrections, PNG/share export, print-estimate banner fit and print PDF page count.
+- App version bumped to `0.5.0` (`package.json`, `package-lock.json`, corrections-log metadata `APP_VERSION`).
+
+### Fixed
+
+- **3D touch gesture conflict:** on the physical Android Chrome 104 device, a two-finger pinch that started with one finger on a Home item moved the item instead of zooming. `PlotCanvas` now treats a second touch during an unmoved item drag as the start of a pinch, ignores competing extra touches during active item/resize drags, and lets the SVG handle the two-finger pinch; coarse-pointer hints changed to **pinch to zoom**. Re-checked on the phone: item-origin pinch zoomed to 194% with the item's coordinates unchanged, and single-touch orbit/pan/item-drag remained independent.
+- **Stale 3D camera after import and Undo import:** same-geometry project import or Undo import previously kept the previous plot's orbit angles because resetting depended only on geometry. `App` now increments a `projectResetKey` on both import and Undo import and `WorkspaceScreen` includes it in the camera-reset effect, so the default 35° yaw / 40° pitch view is restored even when geometry is unchanged.
 
 ### Visual record
 
-Unreleased v0.5.0 capture sets, full index in [`docs/visual-changelog/README.md`](visual-changelog/README.md):
+Release capture set — **v0.5.0**, 2026-12-26 08:22:17 UTC (viewport 1440 × 960; exports are 2400 × 1650 PNGs), full index in [`docs/visual-changelog/README.md`](visual-changelog/README.md):
+
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_01-entry.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_02-entry-preview.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_03-import-photo.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_04-workspace.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_05-flat-resize.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_06-zoom-pan.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_07-compare.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_08-share.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_09-3d.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_10-export-sheet.png`
+- `docs/visual-changelog/v0.5.0_20261226T082217Z_11-export-3d.png`
+
+Earlier pre-release v0.5.0 capture set, kept unchanged as history and still indexed in the visual changelog:
 
 - `docs/visual-changelog/v0.5.0_20261222T095455Z_01-entry.png`
 - `docs/visual-changelog/v0.5.0_20261222T095455Z_02-entry-preview.png`
@@ -55,7 +78,7 @@ Unreleased v0.5.0 capture sets, full index in [`docs/visual-changelog/README.md`
 - Continue expanding the real-plan OCR test set before considering any model training; improve crop reader accuracy on tiny text, split labels and low-resolution scans.
 - Setbacks as owner-entered visual guides first (never legal advice or a planning determination), then easement annotations and curved-boundary approximations.
 - Slope, contours and drainage are deliberately out of scope for v1; revisit only if owners raise drainage or building on hills as a priority.
-- Installable offline PWA, optional direct PDF download and manual verification/sign-off on real phones.
+- Installable offline PWA, optional direct PDF download and broader physical-phone/browser verification.
 
 ## [0.4.0] - 2026-12-21
 
