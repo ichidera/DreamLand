@@ -5,9 +5,21 @@
  * without JavaScript. `legal-pages.test.ts` checks that they stay in sync.
  */
 export const LEGAL_VERSION = '1.0';
-export const LEGAL_EFFECTIVE_DATE = '26 December 2026';
-export const LEGAL_EFFECTIVE_DATE_ISO = '2026-12-26';
-export const LEGAL_CONTACT_EMAIL = 'ichideraibekwe@gmail.com';
+export const LEGAL_LAST_UPDATED_DATE = '26 December 2026';
+export const LEGAL_LAST_UPDATED_DATE_ISO = '2026-12-26';
+
+/** Plain outbound link for general contact and feedback; no query parameters. */
+export const FEEDBACK_URL = 'https://ichiderafeedback.lovable.app/';
+export const FEEDBACK_LINK_LABEL = 'Send feedback';
+
+/**
+ * TODO(contact): The project email alias for deletion requests and contribution
+ * packages is still the literal `<ALIAS>` placeholder supplied in the request.
+ * Replace this TODO and the matching page notices with the confirmed alias
+ * before launch; do not reuse the removed personal address or invent one.
+ */
+export const LEGAL_CONTACT_EMAIL_TODO =
+  'TODO(contact): configure the project email alias for deletion requests and contribution packages before launch.';
 
 export const CONTRIBUTION_NOTICE_VERSION = '1.0';
 export const CONTRIBUTION_PURPOSE_ID = 'plan-photo-reading-v1';

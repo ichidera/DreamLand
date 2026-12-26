@@ -1,3 +1,4 @@
+import { FEEDBACK_LINK_LABEL, FEEDBACK_URL } from './content';
 import { LEGAL_LINK_LABELS, legalPageUrl, type LegalPage } from './links';
 
 const ORDER: readonly LegalPage[] = ['privacy', 'terms', 'contribution'];
@@ -25,6 +26,9 @@ export function LegalLinks({
           {LEGAL_LINK_LABELS[page]}
         </a>
       ))}
+      <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
+        {FEEDBACK_LINK_LABEL}
+      </a>
     </nav>
   );
 }

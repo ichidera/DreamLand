@@ -390,6 +390,16 @@ body.legal-page button:focus-visible {
   line-height: 1.62;
 }
 
+.legal-contact-card p + p {
+  margin-top: 8px;
+}
+
+.legal-todo {
+  display: inline;
+  color: #7a4d00;
+  font-weight: 700;
+}
+
 /* ---------- Contribution screen ---------- */
 
 .contribution-card {

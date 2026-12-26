@@ -10,15 +10,19 @@ import {
   CONTRIBUTION_IMAGE_RETENTION_DAYS,
   CONTRIBUTION_LABEL_RETENTION_MONTHS,
   CONTRIBUTION_PURPOSE,
-  LEGAL_CONTACT_EMAIL,
-  LEGAL_EFFECTIVE_DATE,
+  FEEDBACK_LINK_LABEL,
+  FEEDBACK_URL,
+  LEGAL_CONTACT_EMAIL_TODO,
+  LEGAL_LAST_UPDATED_DATE,
   LEGAL_VERSION,
 } from './content';
+import { CONTRIBUTION_STATE_KEY } from './contribution';
 import { ContributionScreen } from './ContributionScreen';
 import { LegalLinks } from './LegalLinks';
 import { LEGAL_LINK_LABELS, legalPageUrl } from './links';
 
 const noop = () => {};
+const REMOVED_PUBLIC_EMAIL = `${['ichidera', 'ibekwe'].join('')}@${['gm', 'ail'].join('')}.${['c', 'om'].join('')}`;
 
 function readProjectFile(relativePath: string): string {
   return readFileSync(resolve(process.cwd(), relativePath), 'utf8');
@@ -43,6 +47,51 @@ function tagFor(markup: string, testId: string): string {
   const match = markup.match(new RegExp(`<[^>]*data-testid="${escaped}"[^>]*>`));
   if (!match) throw new Error(`No tag found for test id ${testId}`);
   return match[0];
+}
+
+function expectPlainFeedbackLink(html: string, label: string): void {
+  expect(FEEDBACK_URL).not.toContain('?');
+  const anchors = html.match(/<a\b[^>]*>Send feedback<\/a>/g) ?? [];
+  expect(anchors.length, `${label} should include a Send feedback link`).toBeGreaterThan(0);
+  for (const anchor of anchors) {
+    expect(anchor).toContain(`href="${FEEDBACK_URL}"`);
+    expect(anchor).toContain('target="_blank"');
+    expect(anchor).toContain('rel="noopener noreferrer"');
+    expect(anchor).not.toContain('?');
+    expect(anchor).toContain(`>${FEEDBACK_LINK_LABEL}</a>`);
+  }
+}
+
+function withLocalStorage<T>(entries: Record<string, string>, render: () => T): T {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const store = new Map(Object.entries(entries));
+  const fakeStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear: () => {
+      store.clear();
+    },
+    getItem: (key) => store.get(key) ?? null,
+    key: (index) => [...store.keys()][index] ?? null,
+    removeItem: (key) => {
+      store.delete(key);
+    },
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: fakeStorage,
+    configurable: true,
+    writable: true,
+  });
+  try {
+    return render();
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
 }
 
 const privacyHtml = readProjectFile('legal/privacy/index.html');
@@ -82,7 +131,7 @@ describe('Privacy Policy page', () => {
   it('is a static, versioned legal page with a plain-language summary at the top', () => {
     expect(privacyHtml).toMatch(/^<!doctype html>/i);
     expect(privacyHtml).toContain('lang="en"');
-    expect(privacyHtml).toContain('Version 1.0 · Effective 26 December 2026');
+    expect(privacyHtml).toContain(`Version ${LEGAL_VERSION} · Last updated ${LEGAL_LAST_UPDATED_DATE}`);
     expect(privacyHtml).toContain('__SITE_URL__legal/privacy/');
     expect(privacyHtml).not.toMatch(/<script\b/i);
     expect(privacyHtml).not.toMatch(/<link[^>]+href="https?:\/\//i);
@@ -120,6 +169,24 @@ describe('Privacy Policy page', () => {
     expect(privacyHtml).toContain('https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement');
   });
 
+  it('discloses the separate feedback site, stored fields and deletion limits', () => {
+    for (const phrase of [
+      'separate site run by the DreamLand project owner on Lovable\'s hosting',
+      'project name',
+      'the message',
+      'feedback type',
+      'tags',
+      'timestamp',
+      'a contact only if the sender chooses one',
+      'Anonymous messages cannot be deleted afterwards because nothing identifies them',
+      'Messages with a contact can be deleted on request',
+      'The host may keep its own technical logs outside the project owner\'s control',
+    ]) {
+      expect(privacyText).toContain(phrase);
+    }
+    expectPlainFeedbackLink(privacyHtml, 'privacy page');
+  });
+
   it('explains local photo processing and the optional corrections log', () => {
     for (const phrase of [
       'Photos you choose to import',
@@ -153,10 +220,11 @@ describe('Privacy Policy page', () => {
       'Withdraw contribution',
       'Delete what I\'ve shared',
       'You keep ownership of your contribution',
-      LEGAL_CONTACT_EMAIL,
+      LEGAL_CONTACT_EMAIL_TODO,
     ]) {
       expect(privacyText).toContain(phrase);
     }
+    expect(privacyHtml).not.toContain('mailto:');
   });
 
   it('covers under-18s and NDPA, GDPR and CCPA rights with a version, date and contact', () => {
@@ -170,11 +238,11 @@ describe('Privacy Policy page', () => {
       'CCPA/CPRA',
       'California Privacy Protection Agency',
       LEGAL_VERSION,
-      LEGAL_EFFECTIVE_DATE,
-      LEGAL_CONTACT_EMAIL,
+      LEGAL_LAST_UPDATED_DATE,
     ]) {
       expect(privacyText).toContain(phrase);
     }
+    expect(privacyText).toContain('deletion contact under Data contributions');
     expect(privacyHtml).toContain('href="../terms/"');
     expect(privacyHtml).toContain('href="../contribution/"');
     expect(privacyHtml).toContain('href="../../"');
@@ -184,7 +252,7 @@ describe('Privacy Policy page', () => {
 describe('Terms of Use page', () => {
   it('is a static, versioned page that says DreamLand is visualization only and not advice', () => {
     expect(termsHtml).toMatch(/^<!doctype html>/i);
-    expect(termsHtml).toContain('Version 1.0 · Effective 26 December 2026');
+    expect(termsHtml).toContain(`Version ${LEGAL_VERSION} · Last updated ${LEGAL_LAST_UPDATED_DATE}`);
     expect(termsHtml).toContain('__SITE_URL__legal/terms/');
     expect(termsHtml).not.toMatch(/<script\b/i);
     expect(termsHtml).not.toMatch(/<link[^>]+href="https?:\/\//i);
@@ -232,11 +300,12 @@ describe('Terms of Use page', () => {
       'Federal Republic of Nigeria',
       'mandatory protections',
       LEGAL_VERSION,
-      LEGAL_EFFECTIVE_DATE,
-      LEGAL_CONTACT_EMAIL,
+      LEGAL_LAST_UPDATED_DATE,
     ]) {
       expect(termsText).toContain(phrase);
     }
+    expect(termsHtml).not.toContain('mailto:');
+    expectPlainFeedbackLink(termsHtml, 'terms page');
     expect(termsHtml).toContain('href="../privacy/"');
     expect(termsHtml).toContain('href="../contribution/"');
     expect(termsHtml).toContain(
@@ -257,9 +326,10 @@ describe('Data contribution page shell', () => {
     expect(contributionHtml).not.toMatch(/<script[^>]+src="https?:\/\//i);
     expect(contributionHtml).not.toMatch(/<link[^>]+href="https?:\/\//i);
     const shellText = visibleText(contributionHtml);
-    expect(shellText).toContain('Version 1.0 · Effective 26 December 2026');
+    expect(shellText).toContain(`Version ${LEGAL_VERSION} · Last updated ${LEGAL_LAST_UPDATED_DATE}`);
     expect(shellText).toContain('off by default');
     expect(shellText).toContain('no upload endpoint');
+    expectPlainFeedbackLink(contributionHtml, 'contribution shell footer');
   });
 });
 
@@ -281,6 +351,7 @@ describe('legal URL helpers and shared links', () => {
     expect(markup).toContain(LEGAL_LINK_LABELS.privacy);
     expect(markup).toContain(LEGAL_LINK_LABELS.terms);
     expect(markup).toContain(LEGAL_LINK_LABELS.contribution);
+    expectPlainFeedbackLink(markup, 'shared legal links');
   });
 
   it('can omit the contribution link for the photo import footer', () => {
@@ -290,6 +361,7 @@ describe('legal URL helpers and shared links', () => {
     expect(markup).toContain('href="/legal/privacy/"');
     expect(markup).toContain('href="/legal/terms/"');
     expect(markup).not.toContain('log/contribution');
+    expectPlainFeedbackLink(markup, 'photo import footer');
   });
 });
 
@@ -301,6 +373,7 @@ describe('legal links on home, app, import and consent screens', () => {
     expect(homeText).toContain('Privacy Policy');
     expect(homeText).toContain('Terms of Use');
     expect(homeText).toContain('Data contribution');
+    expectPlainFeedbackLink(homeHtml, 'home page footer');
     expect(homeHtml).not.toMatch(/<script\b[^>]*\bsrc=/i);
     expect(homeHtml).not.toMatch(/<link\b[^>]*\bhref="https?:\/\//i);
     expect(homeHtml).not.toMatch(/<img\b[^>]*\bsrc="https?:\/\//i);
@@ -314,6 +387,7 @@ describe('legal links on home, app, import and consent screens', () => {
     expect(markup).toContain('href="/legal/contribution/"');
     expect(markup).toContain('Privacy Policy');
     expect(markup).toContain('Terms of Use');
+    expectPlainFeedbackLink(markup, 'planner footer');
   });
 
   it('links Privacy Policy and Terms of Use from the photo import footer', () => {
@@ -325,6 +399,7 @@ describe('legal links on home, app, import and consent screens', () => {
     expect(markup).toContain('href="/legal/terms/"');
     expect(markup).toContain('Privacy Policy');
     expect(markup).toContain('Terms of Use');
+    expectPlainFeedbackLink(markup, 'photo import footer');
   });
 
   it('renders an off-by-default, honest consent screen with equal choices and policy links', () => {
@@ -334,7 +409,7 @@ describe('legal links on home, app, import and consent screens', () => {
     const text = visibleText(markup);
     expect(text).toContain('Choose whether to help improve plan-photo reading.');
     expect(text).toContain(
-      `Version ${LEGAL_VERSION} · Effective ${LEGAL_EFFECTIVE_DATE} · Separate from the Terms of Use`,
+      `Version ${LEGAL_VERSION} · Last updated ${LEGAL_LAST_UPDATED_DATE} · Separate from the Terms of Use`,
     );
     expect(text).toContain('off by default');
     expect(text).toContain('nothing is pre-ticked');
@@ -352,10 +427,12 @@ describe('legal links on home, app, import and consent screens', () => {
     expect(text).toContain('cannot be taken back out of that model');
     expect(text).toContain('Delete what I\'ve shared');
     expect(text).toContain('Download contribution package');
-    expect(text).toContain(LEGAL_CONTACT_EMAIL);
+    expect(text).toContain(LEGAL_CONTACT_EMAIL_TODO);
 
+    expect(markup).not.toContain('mailto:');
     expect(markup).toContain('href="/DreamLand/legal/privacy/"');
     expect(markup).toContain('href="/DreamLand/legal/terms/"');
+    expectPlainFeedbackLink(markup, 'contribution consent screen');
     expect(tagFor(markup, 'contribution-switch')).not.toContain('checked');
     expect(tagFor(markup, 'contribution-values')).not.toContain('checked');
     expect(tagFor(markup, 'contribution-crops')).not.toContain('checked');
@@ -377,6 +454,47 @@ describe('legal links on home, app, import and consent screens', () => {
     expect(markup.indexOf('data-testid="contribution-no"')).toBeLessThan(
       markup.indexOf('data-testid="contribution-yes"'),
     );
+  });
+
+  it('shows the local random contribution ID with the instruction to quote it in a deletion request', () => {
+    const id = 'dlc-0123456789abcdef';
+    const markup = withLocalStorage(
+      {
+        [CONTRIBUTION_STATE_KEY]: JSON.stringify({
+          consent: true,
+          consentVersion: '1.0',
+          purposeId: 'plan-photo-reading-v1',
+          grantedAt: '2026-12-26T10:05:00.000Z',
+          selection: { values: true, crops: false },
+          permissionConfirmed: true,
+          excludedCorrectionIds: [],
+          contributionId: id,
+        }),
+      },
+      () => renderToStaticMarkup(createElement(ContributionScreen, { base: '/DreamLand/' })),
+    );
+    const text = visibleText(markup);
+    expect(text).toContain('Your random contribution ID');
+    expect(text).toContain(id);
+    expect(text).toContain('Quote this ID in any deletion request');
+  });
+
+  it('removes the former public email from shipped pages, docs and legal source', () => {
+    for (const path of [
+      'index.html',
+      'legal/privacy/index.html',
+      'legal/terms/index.html',
+      'legal/contribution/index.html',
+      'README.md',
+      'docs/CHANGELOG.md',
+      'docs/About.md',
+      'CONTRIBUTING.md',
+      'src/features/legal/content.ts',
+      'src/features/legal/ContributionScreen.tsx',
+    ]) {
+      const content = readProjectFile(path);
+      expect(content, path).not.toContain(REMOVED_PUBLIC_EMAIL);
+    }
   });
 });
 

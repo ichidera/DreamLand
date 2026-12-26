@@ -36,6 +36,7 @@ opencode.jsonc
 # Private reference material — real survey plans carry names, seals and addresses.
 # Kept local only; never shipped in the public repo.
 survey-samples/
+contributions/
 
 # OS noise
 .DS_Store

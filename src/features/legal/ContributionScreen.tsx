@@ -7,8 +7,10 @@ import {
   CONTRIBUTION_LABEL_RETENTION_MONTHS,
   CONTRIBUTION_LICENSE_TEXT,
   CONTRIBUTION_PURPOSE,
-  LEGAL_CONTACT_EMAIL,
-  LEGAL_EFFECTIVE_DATE,
+  FEEDBACK_LINK_LABEL,
+  FEEDBACK_URL,
+  LEGAL_CONTACT_EMAIL_TODO,
+  LEGAL_LAST_UPDATED_DATE,
   LEGAL_VERSION,
 } from './content';
 import {
@@ -54,6 +56,14 @@ function confidenceLabel(confidence: number | null): string {
   return typeof confidence === 'number' && Number.isFinite(confidence)
     ? `${Math.round(confidence)}%`
     : 'not recorded';
+}
+
+function ContactEmailTodo({ testId }: { testId: string }) {
+  return (
+    <span className="legal-todo" data-testid={testId}>
+      {LEGAL_CONTACT_EMAIL_TODO}
+    </span>
+  );
 }
 
 export interface ContributionScreenProps {
@@ -209,7 +219,7 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
     setValidationError(null);
     setCopyStatus(null);
     setStatusMessage(
-      'Deleted your contribution choices, selection and contribution ID from this browser. Your saved corrections log and your plots are unchanged. If you sent a package already, contact us with your contribution ID to ask for deletion.',
+      'Deleted your contribution choices, selection and contribution ID from this browser. Your saved corrections log and your plots are unchanged. If you sent a package already, quote your contribution ID in a deletion request using the deletion contact on this page.',
     );
   };
 
@@ -224,7 +234,7 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
     <article className="legal-doc legal-doc--wide legal-contribution" aria-labelledby="contribution-title">
       <p className="legal-eyebrow">Data contribution consent</p>
       <h1 id="contribution-title">Choose whether to help improve plan-photo reading.</h1>
-      <p className="legal-meta">Version {LEGAL_VERSION} · Effective {LEGAL_EFFECTIVE_DATE} · Separate from the Terms of Use</p>
+      <p className="legal-meta">Version {LEGAL_VERSION} · Last updated {LEGAL_LAST_UPDATED_DATE} · Separate from the Terms of Use</p>
 
       <section className="legal-summary" aria-labelledby="contribution-summary-title" data-testid="contribution-summary">
         <h2 id="contribution-summary-title">What this means for you</h2>
@@ -447,10 +457,9 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
             taken back out of that model.
           </p>
           <p>
-            <strong>Deletion requests:</strong> email{' '}
-            <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a> with your contribution ID. We delete
-            what we hold within {CONTRIBUTION_DELETION_DAYS} days, except where the model-training limit above
-            applies.
+            <strong>Deletion requests:</strong> quote your contribution ID in any deletion request. We delete what we
+            hold within {CONTRIBUTION_DELETION_DAYS} days, except where the model-training limit above applies.{' '}
+            <ContactEmailTodo testId="contribution-deletion-contact-todo" />
           </p>
           <p>
             <strong>Permission you give:</strong> {CONTRIBUTION_LICENSE_TEXT}
@@ -564,15 +573,9 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
         </div>
         <p className="contribution-offline-note">
           <strong>Nothing is uploaded by DreamLand.</strong> The download is a local JSON file. If you choose to send
-          it, email it as an attachment to{' '}
-          <a
-            href={`mailto:${LEGAL_CONTACT_EMAIL}?subject=${encodeURIComponent(
-              `DreamLand contribution${state.contributionId ? ` ${state.contributionId}` : ''}`,
-            )}`}
-          >
-            {LEGAL_CONTACT_EMAIL}
-          </a>
-          . Only send plans you own or have permission to share.
+          it, email it as an attachment to the project contribution email alias and quote your contribution ID. Only
+          send plans you own or have permission to share.{' '}
+          <ContactEmailTodo testId="contribution-send-contact-todo" />
         </p>
 
         {state.contributionId && (
@@ -580,8 +583,8 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
             <div>
               <strong>Your random contribution ID</strong>
               <p>
-                Kept only in this browser. Include it if you email us to withdraw consent or ask us to delete a
-                package you already sent. We use it only to match your request to that contribution.
+                Kept only in this browser. Quote this ID in any deletion request or withdrawal message. We use it
+                only to match your request to that contribution.
               </p>
               <code data-testid="contribution-id">{state.contributionId}</code>
             </div>
@@ -622,11 +625,19 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
       </section>
 
       <section className="legal-contact-card" aria-labelledby="contribution-contact-title">
-        <h2 id="contribution-contact-title">Questions or withdrawal requests</h2>
+        <h2 id="contribution-contact-title">Questions, feedback or withdrawal requests</h2>
         <p>
-          Email <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a> with the subject “Withdraw
-          contribution” and your contribution ID. Read the <a href={privacyHref}>Privacy Policy</a> and{' '}
-          <a href={termsHref}>Terms of Use</a> for the full details, including your rights.
+          For general questions or feedback, use{' '}
+          <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
+            {FEEDBACK_LINK_LABEL}
+          </a>{' '}
+          (opens the separate feedback site in a new tab). For withdrawal or deletion requests, use the subject
+          “Withdraw contribution”, quote your contribution ID, and use the deletion email alias.{' '}
+          <ContactEmailTodo testId="contribution-contact-todo" />
+        </p>
+        <p>
+          Read the <a href={privacyHref}>Privacy Policy</a> and <a href={termsHref}>Terms of Use</a> for the full
+          details, including your rights.
         </p>
       </section>
     </article>

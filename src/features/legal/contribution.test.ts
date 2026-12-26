@@ -5,7 +5,7 @@ import {
   CONTRIBUTION_LABEL_RETENTION_MONTHS,
   CONTRIBUTION_PURPOSE,
   CONTRIBUTION_PURPOSE_ID,
-  LEGAL_CONTACT_EMAIL,
+  LEGAL_CONTACT_EMAIL_TODO,
 } from './content';
 import {
   CONTRIBUTION_FORMAT_VERSION,
@@ -334,6 +334,17 @@ describe('contribution package', () => {
     expect(contributionPackageError(readyState(), list)).toBe('consent-off');
   });
 
+  it('includes the local random contribution ID generated on allow in every package', () => {
+    const allowed = allowContribution(readyState(), list);
+    if (!allowed.ok) throw new Error('expected allow');
+    const pkg = buildContributionPackage(list, allowed.state);
+    expect(pkg).not.toBeNull();
+    if (!pkg) return;
+    expect(pkg.contributionId).toBe(allowed.state.contributionId);
+    expect(pkg.contributionId).toMatch(/^dlc-[a-f0-9]{16}$/);
+    expect(buildContributionPackage(list, { ...allowed.state, contributionId: null })).toBeNull();
+  });
+
   it('includes only allowlisted corrected-value fields and excludes local IDs/timestamps/crops', () => {
     const allowed = allowContribution(
       readyState({ selection: { values: true, crops: false } }),
@@ -446,7 +457,8 @@ describe('contribution package', () => {
     expect(contributionFileName('../../evil id')).toBe('dreamland-contribution-evilid.json');
   });
 
-  it('uses the documented contact email in content constants', () => {
-    expect(LEGAL_CONTACT_EMAIL).toBe('ichideraibekwe@gmail.com');
+  it('keeps the deletion and package contact alias as a clearly marked TODO', () => {
+    expect(LEGAL_CONTACT_EMAIL_TODO).toContain('TODO(contact)');
+    expect(LEGAL_CONTACT_EMAIL_TODO).not.toMatch(/[^\s@]+@[^\s@]+\.[^\s@]+/);
   });
 });
