@@ -5,8 +5,8 @@ import {
   CONTRIBUTION_LABEL_RETENTION_MONTHS,
   CONTRIBUTION_PURPOSE,
   CONTRIBUTION_PURPOSE_ID,
-  LEGAL_CONTACT_EMAIL_TODO,
 } from './content';
+import { LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_MAILTO } from './contact';
 import {
   CONTRIBUTION_FORMAT_VERSION,
   CONTRIBUTION_STATE_KEY,
@@ -457,8 +457,9 @@ describe('contribution package', () => {
     expect(contributionFileName('../../evil id')).toBe('dreamland-contribution-evilid.json');
   });
 
-  it('keeps the deletion and package contact alias as a clearly marked TODO', () => {
-    expect(LEGAL_CONTACT_EMAIL_TODO).toContain('TODO(contact)');
-    expect(LEGAL_CONTACT_EMAIL_TODO).not.toMatch(/[^\s@]+@[^\s@]+\.[^\s@]+/);
+  it('uses the configured deletion and contribution email with a plain mailto link', () => {
+    expect(LEGAL_CONTACT_EMAIL).toBe('ichideraibekwe@gmail.com');
+    expect(LEGAL_CONTACT_MAILTO).toBe(`mailto:${LEGAL_CONTACT_EMAIL}`);
+    expect(LEGAL_CONTACT_MAILTO).not.toContain('?');
   });
 });

@@ -9,10 +9,10 @@ import {
   CONTRIBUTION_PURPOSE,
   FEEDBACK_LINK_LABEL,
   FEEDBACK_URL,
-  LEGAL_CONTACT_EMAIL_TODO,
   LEGAL_LAST_UPDATED_DATE,
   LEGAL_VERSION,
 } from './content';
+import { LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_MAILTO } from './contact';
 import {
   allowContribution,
   buildContributionPackage,
@@ -56,14 +56,6 @@ function confidenceLabel(confidence: number | null): string {
   return typeof confidence === 'number' && Number.isFinite(confidence)
     ? `${Math.round(confidence)}%`
     : 'not recorded';
-}
-
-function ContactEmailTodo({ testId }: { testId: string }) {
-  return (
-    <span className="legal-todo" data-testid={testId}>
-      {LEGAL_CONTACT_EMAIL_TODO}
-    </span>
-  );
 }
 
 export interface ContributionScreenProps {
@@ -457,9 +449,12 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
             taken back out of that model.
           </p>
           <p>
-            <strong>Deletion requests:</strong> quote your contribution ID in any deletion request. We delete what we
-            hold within {CONTRIBUTION_DELETION_DAYS} days, except where the model-training limit above applies.{' '}
-            <ContactEmailTodo testId="contribution-deletion-contact-todo" />
+            <strong>Deletion requests:</strong> email{' '}
+            <a href={LEGAL_CONTACT_MAILTO} rel="nofollow">
+              {LEGAL_CONTACT_EMAIL}
+            </a>{' '}
+            with your contribution ID in the message body. We delete what we hold within{' '}
+            {CONTRIBUTION_DELETION_DAYS} days, except where the model-training limit above applies.
           </p>
           <p>
             <strong>Permission you give:</strong> {CONTRIBUTION_LICENSE_TEXT}
@@ -573,9 +568,11 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
         </div>
         <p className="contribution-offline-note">
           <strong>Nothing is uploaded by DreamLand.</strong> The download is a local JSON file. If you choose to send
-          it, email it as an attachment to the project contribution email alias and quote your contribution ID. Only
-          send plans you own or have permission to share.{' '}
-          <ContactEmailTodo testId="contribution-send-contact-todo" />
+          it, email it as an attachment to{' '}
+          <a href={LEGAL_CONTACT_MAILTO} rel="nofollow">
+            {LEGAL_CONTACT_EMAIL}
+          </a>{' '}
+          and quote your contribution ID in the message body. Only send plans you own or have permission to share.
         </p>
 
         {state.contributionId && (
@@ -631,9 +628,11 @@ export function ContributionScreen({ base }: ContributionScreenProps) {
           <a href={FEEDBACK_URL} target="_blank" rel="noopener noreferrer">
             {FEEDBACK_LINK_LABEL}
           </a>{' '}
-          (opens the separate feedback site in a new tab). For withdrawal or deletion requests, use the subject
-          “Withdraw contribution”, quote your contribution ID, and use the deletion email alias.{' '}
-          <ContactEmailTodo testId="contribution-contact-todo" />
+          (opens the separate feedback site in a new tab). For withdrawal or deletion requests, email{' '}
+          <a href={LEGAL_CONTACT_MAILTO} rel="nofollow">
+            {LEGAL_CONTACT_EMAIL}
+          </a>{' '}
+          with the subject “Withdraw contribution” and your contribution ID in the message body.
         </p>
         <p>
           Read the <a href={privacyHref}>Privacy Policy</a> and <a href={termsHref}>Terms of Use</a> for the full

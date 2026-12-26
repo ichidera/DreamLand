@@ -12,17 +12,16 @@ import {
   CONTRIBUTION_PURPOSE,
   FEEDBACK_LINK_LABEL,
   FEEDBACK_URL,
-  LEGAL_CONTACT_EMAIL_TODO,
   LEGAL_LAST_UPDATED_DATE,
   LEGAL_VERSION,
 } from './content';
+import { LEGAL_CONTACT_EMAIL, LEGAL_CONTACT_MAILTO } from './contact';
 import { CONTRIBUTION_STATE_KEY } from './contribution';
 import { ContributionScreen } from './ContributionScreen';
 import { LegalLinks } from './LegalLinks';
 import { LEGAL_LINK_LABELS, legalPageUrl } from './links';
 
 const noop = () => {};
-const REMOVED_PUBLIC_EMAIL = `${['ichidera', 'ibekwe'].join('')}@${['gm', 'ail'].join('')}.${['c', 'om'].join('')}`;
 
 function readProjectFile(relativePath: string): string {
   return readFileSync(resolve(process.cwd(), relativePath), 'utf8');
@@ -60,6 +59,23 @@ function expectPlainFeedbackLink(html: string, label: string): void {
     expect(anchor).not.toContain('?');
     expect(anchor).toContain(`>${FEEDBACK_LINK_LABEL}</a>`);
   }
+}
+
+function expectSafeEmailLinks(html: string, label: string): void {
+  expect(LEGAL_CONTACT_MAILTO).toBe(`mailto:${LEGAL_CONTACT_EMAIL}`);
+  expect(LEGAL_CONTACT_MAILTO).not.toContain('?');
+  const anchors = [...html.matchAll(/<a\b[^>]*>[^<]*<\/a>/g)].map((match) => match[0]);
+  const mailAnchors = anchors.filter(
+    (anchor) => anchor.includes('href="mailto:') || anchor.includes(`>${LEGAL_CONTACT_EMAIL}</a>`),
+  );
+  expect(mailAnchors.length, `${label} should include a deletion/contribution email link`).toBeGreaterThan(0);
+  for (const anchor of mailAnchors) {
+    expect(anchor).toContain(`href="${LEGAL_CONTACT_MAILTO}"`);
+    expect(anchor).toContain(`>${LEGAL_CONTACT_EMAIL}</a>`);
+    expect(anchor).toContain('rel="nofollow"');
+    expect(anchor).not.toContain('?');
+  }
+  expect(html).not.toMatch(/mailto:[^"'<>]*\?/);
 }
 
 function withLocalStorage<T>(entries: Record<string, string>, render: () => T): T {
@@ -220,11 +236,11 @@ describe('Privacy Policy page', () => {
       'Withdraw contribution',
       'Delete what I\'ve shared',
       'You keep ownership of your contribution',
-      LEGAL_CONTACT_EMAIL_TODO,
+      LEGAL_CONTACT_EMAIL,
     ]) {
       expect(privacyText).toContain(phrase);
     }
-    expect(privacyHtml).not.toContain('mailto:');
+    expectSafeEmailLinks(privacyHtml, 'privacy page');
   });
 
   it('covers under-18s and NDPA, GDPR and CCPA rights with a version, date and contact', () => {
@@ -329,6 +345,7 @@ describe('Data contribution page shell', () => {
     expect(shellText).toContain(`Version ${LEGAL_VERSION} · Last updated ${LEGAL_LAST_UPDATED_DATE}`);
     expect(shellText).toContain('off by default');
     expect(shellText).toContain('no upload endpoint');
+    expect(contributionHtml).not.toContain(LEGAL_CONTACT_EMAIL);
     expectPlainFeedbackLink(contributionHtml, 'contribution shell footer');
   });
 });
@@ -427,11 +444,11 @@ describe('legal links on home, app, import and consent screens', () => {
     expect(text).toContain('cannot be taken back out of that model');
     expect(text).toContain('Delete what I\'ve shared');
     expect(text).toContain('Download contribution package');
-    expect(text).toContain(LEGAL_CONTACT_EMAIL_TODO);
+    expect(text).toContain(LEGAL_CONTACT_EMAIL);
 
-    expect(markup).not.toContain('mailto:');
     expect(markup).toContain('href="/DreamLand/legal/privacy/"');
     expect(markup).toContain('href="/DreamLand/legal/terms/"');
+    expectSafeEmailLinks(markup, 'contribution consent screen');
     expectPlainFeedbackLink(markup, 'contribution consent screen');
     expect(tagFor(markup, 'contribution-switch')).not.toContain('checked');
     expect(tagFor(markup, 'contribution-values')).not.toContain('checked');
@@ -479,22 +496,30 @@ describe('legal links on home, app, import and consent screens', () => {
     expect(text).toContain('Quote this ID in any deletion request');
   });
 
-  it('removes the former public email from shipped pages, docs and legal source', () => {
+  it('limits the deletion/contribution email to required contexts and keeps docs and general pages free of it', () => {
     for (const path of [
       'index.html',
-      'legal/privacy/index.html',
       'legal/terms/index.html',
       'legal/contribution/index.html',
       'README.md',
       'docs/CHANGELOG.md',
       'docs/About.md',
       'CONTRIBUTING.md',
-      'src/features/legal/content.ts',
-      'src/features/legal/ContributionScreen.tsx',
     ]) {
       const content = readProjectFile(path);
-      expect(content, path).not.toContain(REMOVED_PUBLIC_EMAIL);
+      expect(content, path).not.toContain(LEGAL_CONTACT_EMAIL);
     }
+    for (const path of ['legal/privacy/index.html', 'src/features/legal/contact.ts']) {
+      const content = readProjectFile(path);
+      expect(content, path).toContain(LEGAL_CONTACT_EMAIL);
+      expect(content, path).not.toContain('TODO(contact)');
+    }
+    expect(readProjectFile('src/features/legal/content.ts')).not.toContain(LEGAL_CONTACT_EMAIL);
+    const contributionSource = readProjectFile('src/features/legal/ContributionScreen.tsx');
+    expect(contributionSource).toContain('LEGAL_CONTACT_EMAIL');
+    expect(contributionSource).toContain('LEGAL_CONTACT_MAILTO');
+    expect(contributionSource).not.toContain('TODO(contact)');
+    expect(readProjectFile('legal/privacy/index.html').match(/href="mailto:/g)).toHaveLength(2);
   });
 });
 
