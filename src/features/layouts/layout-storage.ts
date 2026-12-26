@@ -246,22 +246,85 @@ export function saveLayoutRecord(input: {
   return persistLayouts(next) ? layout : null;
 }
 
-/** Add layouts from a project backup without discarding layouts already on this device. */
-export function mergeSavedLayouts(incoming: SavedLayout[]): SavedLayout[] {
-  const byId = new Map(listSavedLayouts().map((layout) => [layout.id, layout]));
-  for (const layout of incoming) {
-    const normalized = normalizeSavedLayout(layout);
-    if (normalized) byId.set(normalized.id, normalized);
-  }
-  const merged = [...byId.values()]
-    .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
-    .slice(0, MAX_SAVED_LAYOUTS);
-  persistLayouts(merged);
-  return merged;
+export interface LayoutConflictRename {
+  originalName: string;
+  importedName: string;
 }
 
-export function deleteLayoutRecord(id: string): void {
-  persistLayouts(listSavedLayouts().filter((layout) => layout.id !== id));
+export interface LayoutMergeResult {
+  layouts: SavedLayout[];
+  renamed: LayoutConflictRename[];
+  persisted: boolean;
+}
+
+/** Order-independent JSON so identical layout content is not mistaken for a conflict. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function layoutContentKey(layout: SavedLayout): string {
+  return canonicalJson({ name: layout.name, draft: layout.draft, items: layout.items });
+}
+
+function uniqueImportedName(baseName: string, usedNames: Set<string>): string {
+  const clean = baseName.trim() || 'Untitled layout';
+  const first = `${clean} (imported)`;
+  if (!usedNames.has(first.toLowerCase())) return first;
+  let suffix = 2;
+  let candidate = `${clean} (imported ${suffix})`;
+  while (usedNames.has(candidate.toLowerCase())) {
+    suffix += 1;
+    candidate = `${clean} (imported ${suffix})`;
+  }
+  return candidate;
+}
+
+/**
+ * Merge imported layouts by id without discarding layouts already on this
+ * device. A same-id layout with identical content is skipped; one with
+ * different content is kept alongside the local copy under a fresh id and a
+ * unique "(imported)" name.
+ */
+export function mergeSavedLayouts(incoming: SavedLayout[]): LayoutMergeResult {
+  const byId = new Map(listSavedLayouts().map((layout) => [layout.id, layout]));
+  const usedNames = new Set([...byId.values()].map((layout) => layout.name.trim().toLowerCase()));
+  const renamed: LayoutConflictRename[] = [];
+  let changed = false;
+  for (const raw of incoming) {
+    const normalized = normalizeSavedLayout(raw);
+    if (!normalized) continue;
+    const existing = byId.get(normalized.id);
+    if (!existing) {
+      byId.set(normalized.id, normalized);
+      usedNames.add(normalized.name.trim().toLowerCase());
+      changed = true;
+      continue;
+    }
+    if (layoutContentKey(existing) === layoutContentKey(normalized)) continue;
+    const importedName = uniqueImportedName(normalized.name, usedNames);
+    const copy: SavedLayout = { ...normalized, id: uid('layout'), name: importedName };
+    byId.set(copy.id, copy);
+    usedNames.add(importedName.toLowerCase());
+    renamed.push({ originalName: normalized.name, importedName });
+    changed = true;
+  }
+  const layouts = [...byId.values()]
+    .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+    .slice(0, MAX_SAVED_LAYOUTS);
+  const persisted = changed ? persistLayouts(layouts) : true;
+  return { layouts, renamed, persisted };
+}
+
+export function deleteLayoutRecord(id: string): boolean {
+  return persistLayouts(listSavedLayouts().filter((layout) => layout.id !== id));
 }
 
 export function normalizeWorkingState(value: unknown): WorkingState | null {
@@ -277,6 +340,71 @@ export function readWorkingState(): WorkingState | null {
   return normalizeWorkingState(readJson<unknown>(WORKING_KEY));
 }
 
-export function writeWorkingState(state: WorkingState): void {
-  writeJson(WORKING_KEY, state);
+export function writeWorkingState(state: WorkingState): boolean {
+  return writeJson(WORKING_KEY, state);
+}
+
+const IMPORT_UNDO_KEY = 'dreamland.import-undo.v1';
+export const IMPORT_UNDO_RETENTION_HOURS = 24;
+export const IMPORT_UNDO_RETENTION_MS = IMPORT_UNDO_RETENTION_HOURS * 60 * 60 * 1000;
+
+export interface ImportUndoBackup {
+  savedAt: string;
+  fileName: string;
+  working: WorkingState;
+}
+
+function normalizeImportUndoBackup(value: unknown): ImportUndoBackup | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.savedAt !== 'string' || typeof value.fileName !== 'string') return null;
+  const savedAtMs = Date.parse(value.savedAt);
+  if (!Number.isFinite(savedAtMs)) return null;
+  const working = normalizeWorkingState(value.working);
+  if (!working) return null;
+  return { savedAt: new Date(savedAtMs).toISOString(), fileName: value.fileName, working };
+}
+
+export function importUndoRemainingMs(backup: ImportUndoBackup, now = Date.now()): number {
+  const savedAtMs = Date.parse(backup.savedAt);
+  if (!Number.isFinite(savedAtMs)) return 0;
+  return Math.max(0, savedAtMs + IMPORT_UNDO_RETENTION_MS - now);
+}
+
+/**
+ * Snapshot the open plot before an import replaces it. A newer import
+ * replaces any earlier snapshot so Undo always restores the plot that was open
+ * just before the latest import. Returns null if storage refuses the write.
+ */
+export function writeImportUndoBackup(
+  working: WorkingState,
+  fileName: string,
+  now = Date.now(),
+): ImportUndoBackup | null {
+  const backup: ImportUndoBackup = {
+    savedAt: new Date(now).toISOString(),
+    fileName,
+    working,
+  };
+  return writeJson(IMPORT_UNDO_KEY, backup) ? backup : null;
+}
+
+/** Returns the latest pre-import working plot while it is inside the retention window. */
+export function readImportUndoBackup(now = Date.now()): ImportUndoBackup | null {
+  const backup = normalizeImportUndoBackup(readJson<unknown>(IMPORT_UNDO_KEY));
+  if (!backup) return null;
+  if (importUndoRemainingMs(backup, now) <= 0) {
+    clearImportUndoBackup();
+    return null;
+  }
+  return backup;
+}
+
+export function clearImportUndoBackup(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.removeItem(IMPORT_UNDO_KEY);
+    return true;
+  } catch {
+    return false;
+  }
 }

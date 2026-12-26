@@ -18,7 +18,8 @@ interface PrintSheetProps {
 
 /**
  * Hidden on screen and shown only by the browser's print stylesheet. Reuses the
- * export sheet so the printable page has the same layout, size, legend and notice.
+ * export sheet so the printable page has the same layout, legend, prominent
+ * estimate banner and mandatory notice.
  */
 export function PrintSheet({
   plotName,

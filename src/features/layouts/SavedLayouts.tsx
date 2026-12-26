@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { STORAGE_WRITE_FAILURE_MESSAGE } from '../../ui/storageMessages';
 import type { SavedLayout } from './layout-storage';
 
 function formatSavedAt(iso: string): string {
@@ -127,7 +128,7 @@ export function SavedLayoutsPanel({
       setStatus({ tone: 'ok', text: `Saved “${nameToSave}” on this device.` });
       return true;
     }
-    setStatus({ tone: 'error', text: 'Could not save — this browser is blocking local storage.' });
+    setStatus({ tone: 'error', text: STORAGE_WRITE_FAILURE_MESSAGE });
     return false;
   };
 

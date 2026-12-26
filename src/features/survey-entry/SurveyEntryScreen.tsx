@@ -9,9 +9,9 @@ import {
 import { DEMO_SURVEYS, type DemoSurvey } from '../../domain/survey/demo-surveys';
 import { areaUnitLabel, type LengthUnit } from '../../domain/units/units';
 import type { VisionItem } from '../../domain/vision/types';
-import { ProjectFileControls } from '../layouts/ProjectFileControls';
+import { ProjectFileControls, type ProjectImportOutcome, type UndoImportOutcome } from '../layouts/ProjectFileControls';
 import { SavedLayoutsSection } from '../layouts/SavedLayouts';
-import type { SavedLayout } from '../layouts/layout-storage';
+import type { ImportUndoBackup, SavedLayout } from '../layouts/layout-storage';
 import type { ProjectFile } from '../layouts/project-file';
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { EdgeEditor } from './EdgeEditor';
@@ -58,7 +58,9 @@ interface SurveyEntryScreenProps {
   onDeleteLayout: (id: string) => void;
   onImportApply: (draft: SurveyDraft, flags: string[]) => void;
   onDismissImportFlags: () => void;
-  onProjectImported: (project: ProjectFile, fileName: string) => void;
+  onProjectImported: (project: ProjectFile, fileName: string) => ProjectImportOutcome;
+  undoImport: ImportUndoBackup | null;
+  onUndoImport: () => UndoImportOutcome;
 }
 
 export function SurveyEntryScreen({
@@ -77,6 +79,8 @@ export function SurveyEntryScreen({
   onImportApply,
   onDismissImportFlags,
   onProjectImported,
+  undoImport,
+  onUndoImport,
 }: SurveyEntryScreenProps) {
   const [importOpen, setImportOpen] = useState(false);
   const hasGeometry = evaluation.geometry !== null;
@@ -305,7 +309,9 @@ export function SurveyEntryScreen({
       <ProjectFileControls
         working={{ draft, items }}
         layouts={layouts}
+        undoImport={undoImport}
         onImported={onProjectImported}
+        onUndoImport={onUndoImport}
       />
 
       {layouts.length > 0 && (

@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DISCLAIMER_TEXT } from '../../domain/survey/disclaimer';
 import { geometryFromCoordinates } from '../../domain/survey/traverse';
+import { shapeEstimateNote } from '../../domain/survey/simple-draft';
 import { computeFit } from '../../domain/vision/fit';
 import { createItem } from '../../domain/vision/types';
+import { DEFAULT_CAMERA_ANGLES } from '../plot-view/projection/project';
 import { ExportSheet } from './ExportSheet';
 
 const PLOT = geometryFromCoordinates([
@@ -62,9 +64,34 @@ describe('ExportSheet', () => {
     expect(markup).toContain(DISCLAIMER_TEXT);
   });
 
-  it('prints the estimate note alongside the sheet when the outline was estimated', () => {
+  it('renders the 3D illustration with the estimate banner when the outline was estimated', () => {
     const fit = computeFit(PLOT, []);
-    const note = 'Estimated shape: check this outline against your plan.';
+    const note = shapeEstimateNote('quad')!;
+    const markup = renderToStaticMarkup(
+      createElement(ExportSheet, {
+        plotName: 'Four-sided plot',
+        geometry: PLOT,
+        items: [],
+        fit,
+        unit: 'm',
+        dateLabel: '21 Dec 2026',
+        viewMode: 'perspective',
+        cameraAngles: DEFAULT_CAMERA_ANGLES,
+        shapeNote: note,
+      }),
+    );
+    expect(markup).toContain('data-testid="export-estimate-banner"');
+    expect(markup).toContain('ESTIMATE — NOT SURVEYED');
+    expect(markup).toContain('3D illustration (not to scale)');
+    expect(markup).toContain('3D view is an illustration only');
+    const text = markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    expect(text).toContain(note);
+    expect(text).toContain(DISCLAIMER_TEXT);
+  });
+
+  it('prints an unmistakable estimate banner alongside the sheet when the outline was estimated', () => {
+    const fit = computeFit(PLOT, []);
+    const note = shapeEstimateNote('quad')!;
     const markup = renderToStaticMarkup(
       createElement(ExportSheet, {
         plotName: 'Four-sided plot',
@@ -76,7 +103,10 @@ describe('ExportSheet', () => {
         shapeNote: note,
       }),
     );
-    expect(markup).toContain(note);
-    expect(markup).toContain(DISCLAIMER_TEXT);
+    expect(markup).toContain('data-testid="export-estimate-banner"');
+    expect(markup).toContain('ESTIMATE — NOT SURVEYED');
+    const text = markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    expect(text).toContain(note);
+    expect(text).toContain(DISCLAIMER_TEXT);
   });
 });
