@@ -676,15 +676,31 @@ body.home-page a:focus-visible {
 .home-not-found {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  max-width: 760px;
+  align-items: stretch;
+  max-width: 1120px;
   min-height: 100vh;
   margin: 0 auto;
   padding: clamp(36px, 8vw, 96px) clamp(18px, 4vw, 40px);
 }
 
 .home-not-found-brand {
-  margin-bottom: clamp(48px, 9vw, 96px);
+  align-self: flex-start;
+  margin-bottom: clamp(32px, 6vh, 64px);
+}
+
+.home-not-found-layout {
+  display: grid;
+  grid-template-areas:
+    'copy art'
+    'actions art';
+  grid-template-columns: minmax(0, 1.08fr) minmax(280px, 0.92fr);
+  column-gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+}
+
+.home-not-found-copy {
+  grid-area: copy;
+  align-self: end;
 }
 
 .home-not-found h1 {
@@ -701,6 +717,24 @@ body.home-page a:focus-visible {
   color: var(--ink-soft);
   font-size: 1.08rem;
   line-height: 1.66;
+}
+
+.home-not-found-illustration {
+  grid-area: art;
+  justify-self: center;
+  width: min(100%, 440px);
+  margin: 0;
+}
+
+.home-not-found-illustration img {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 20px 24px rgba(28, 42, 35, 0.16));
+}
+
+.home-not-found-layout > .home-actions {
+  grid-area: actions;
+  align-self: start;
 }
 
 @media (max-width: 980px) {
@@ -732,6 +766,23 @@ body.home-page a:focus-visible {
   .home-steps-grid,
   .home-limits-grid {
     grid-template-columns: 1fr;
+  }
+
+  .home-not-found-layout {
+    grid-template-areas:
+      'copy'
+      'art'
+      'actions';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-not-found-illustration {
+    width: min(100%, 360px);
+    margin: 12px auto 0;
+  }
+
+  .home-not-found-layout > .home-actions {
+    margin-top: 8px;
   }
 
   .home-feature-grid {
