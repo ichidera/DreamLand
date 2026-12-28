@@ -9,9 +9,11 @@ import { createCanvas, context2d } from './canvas';
 const CAPTURE_ANALYSIS_MAX_EDGE_PX = 1024;
 
 /**
- * Measure a loaded image for blur, exposure, glare and size before OCR.
- * Pixel analysis runs on a bounded copy; the size finding uses the real image
- * dimensions so a large photo is never reported as small.
+ * Measure a loaded image for blur, exposure, glare, size, uneven illumination
+ * and text skew before OCR. Pixel analysis runs on a bounded copy; the size
+ * finding uses the real image dimensions so a large photo is never reported
+ * as small. The assessment also carries the detected capture condition used
+ * to choose conditional prep.
  */
 export function assessLoadedImage(image: HTMLImageElement | ImageBitmap): CaptureAssessment {
   const width =

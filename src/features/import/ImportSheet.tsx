@@ -5,8 +5,10 @@ import type { NormalizedBox, ReadingCandidate } from '../../domain/survey/import
 import {
   CAPTURE_WARNING_LABELS,
   type CaptureAssessment,
+  type CaptureCondition,
 } from '../../domain/survey/import/capture-quality';
 import { cropLikelyTooSmall } from '../../domain/survey/import/crop';
+import { prepForCaptureCondition } from '../../domain/survey/import/prep';
 import type { SurveyReading } from '../../domain/survey/import/reading';
 import { readingToDraft } from '../../domain/survey/import/reading-to-draft';
 import { cornerLabel } from '../../domain/survey/labels';
@@ -113,6 +115,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   const imageUrlRef = useRef<string | null>(null);
   const fileRef = useRef<File | null>(null);
   const cropReaderRef = useRef<CropReader | null>(null);
+  const captureConditionRef = useRef<CaptureCondition | null>(null);
   const bitmapRef = useRef<ImageBitmap | null>(null);
   const bitmapPromiseRef = useRef<Promise<ImageBitmap> | null>(null);
   const sessionRef = useRef(0);
@@ -180,14 +183,25 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     const image = imageRef.current;
     const session = sessionRef.current;
     if (!image) {
+      captureConditionRef.current = null;
       setCaptureAssessment(null);
       return;
     }
     try {
       const assessment = assessLoadedImage(image);
-      if (sessionRef.current === session) setCaptureAssessment(assessment);
+      if (sessionRef.current !== session) return;
+      const nextCondition = assessment.detectedCondition;
+      if (captureConditionRef.current !== nextCondition) {
+        captureConditionRef.current = nextCondition;
+        const existingReader = cropReaderRef.current;
+        cropReaderRef.current = null;
+        if (existingReader) void existingReader.close();
+      }
+      setCaptureAssessment(assessment);
     } catch {
-      if (sessionRef.current === session) setCaptureAssessment(null);
+      if (sessionRef.current !== session) return;
+      captureConditionRef.current = null;
+      setCaptureAssessment(null);
     }
   }, []);
   const assignmentByTarget = useMemo(
@@ -331,7 +345,11 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     try {
       const bitmap = await openBitmap(file, session);
       if (controller.signal.aborted || sessionRef.current !== session) return;
-      if (!cropReaderRef.current) cropReaderRef.current = createCropReader();
+      if (!cropReaderRef.current) {
+        cropReaderRef.current = createCropReader({
+          prep: prepForCaptureCondition(captureConditionRef.current),
+        });
+      }
       const result = await cropReaderRef.current.read(bitmap, box, {
         signal: controller.signal,
         onProgress: (next) => {
@@ -458,6 +476,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     imageUrlRef.current = url;
     fileRef.current = file;
     setImageUrl(url);
+    captureConditionRef.current = null;
     setCaptureAssessment(null);
     setFileName(file.name);
     setPlotName(defaultPlotName(file.name));

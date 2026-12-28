@@ -2,22 +2,30 @@
  * Local-only OCR evaluation bench for DreamLand photo import.
  *
  * Runs the real on-device crop reader in a local headless browser on every
- * evaluable plan in the local ground truth, scores per field type and adds a
- * synthetic lighting set (bright, dim, shadowed, angled, far) reported
- * separately. Every prep step is ablated on its own so the retained pipeline
- * only keeps steps that improve exact matches without increasing wrong
- * readings at high confidence.
+ * evaluable plan in the local ground truth, scores per field type with
+ * high-confidence totals/correctness, and adds a synthetic lighting set
+ * (bright, dim, shadowed, angled, far) reported separately. Every prep step is
+ * ablated on every condition; a step becomes conditional only for a condition
+ * where it raises exact matches without increasing wrong readings at high
+ * confidence, and DEFAULT_PREP_PIPELINE stays all-off. The script also runs
+ * the app's capture-conditioned prep, evaluates the capture gate (failing-image
+ * recall and flagged-correct false-alarm share), and scores a separately
+ * reported local camera-simulated photo set when its manifest exists.
  *
- * Privacy: plans, ground truth, boxes and detailed readings stay in gitignored
- * `.scratch/ocr-eval/`. This script only prints aggregate counts. No plan image
- * or ground truth is ever sent over the network.
+ * Privacy: plans, ground truth, boxes, photo sets and detailed readings stay
+ * in gitignored `.scratch/ocr-eval/`. This script only prints aggregate counts.
+ * No plan image or ground truth is ever sent over the network.
  *
  * Usage:
  *   npm run eval:ocr
  *   npm run eval:ocr -- --skip-lighting
+ *   npm run eval:ocr -- --skip-real-photos
+ *   npm run eval:ocr -- --workers=4 --resume --matrix-only
  *   npm run eval:ocr -- --ids=1,8 --conditions=original,bright
+ *   npm run eval:ocr -- --photo-set=real-photos
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -49,11 +57,27 @@ function parseArgs(argv) {
     truth: DEFAULT_TRUTH,
     positions: DEFAULT_POSITIONS,
     highConfidence: HIGH_CONFIDENCE_THRESHOLD,
+    workers: Math.max(1, Math.min(4, availableParallelism?.() ?? 1)),
+    matrixOnly: false,
+    resume: false,
+    photoSet: null,
+    skipRealPhotos: false,
   };
   for (const arg of argv) {
     if (arg === '--skip-ablation') options.skipAblation = true;
     else if (arg === '--skip-lighting') options.skipLighting = true;
+    else if (arg === '--matrix-only') options.matrixOnly = true;
+    else if (arg === '--resume') options.resume = true;
+    else if (arg === '--skip-real-photos') options.skipRealPhotos = true;
+    else if (arg.startsWith('--photo-set=')) options.photoSet = arg.slice('--photo-set='.length);
     else if (arg === '--help' || arg === '-h') options.help = true;
+    else if (arg.startsWith('--workers=')) {
+      const value = Number(arg.slice('--workers='.length));
+      if (!Number.isInteger(value) || value < 1 || value > 8) {
+        throw new Error('--workers must be an integer from 1 to 8.');
+      }
+      options.workers = value;
+    }
     else if (arg.startsWith('--ids=')) {
       options.ids = arg
         .slice('--ids='.length)
@@ -162,6 +186,57 @@ function selectPlans(options, truth, positions) {
   return payloads;
 }
 
+function loadRealPhotoSet(optionPath) {
+  const dir = optionPath
+    ? resolveFromRoot(optionPath)
+    : path.join(SCRATCH_ROOT, 'real-photos');
+  if (!isInside(SCRATCH_ROOT, dir)) {
+    throw new Error('Real-photo test set must stay inside the gitignored .scratch/ocr-eval folder.');
+  }
+  const manifestPath = path.join(dir, 'manifest.json');
+  if (!existsSync(manifestPath)) {
+    if (optionPath) throw new Error(`No real-photo manifest found at ${manifestPath}.`);
+    return null;
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  if (!Array.isArray(manifest.photos) || manifest.photos.length === 0) {
+    throw new Error('Real-photo manifest has no photos.');
+  }
+  const photos = [];
+  for (const photo of manifest.photos) {
+    const id = String(photo.id ?? `${photo.sheetId ?? 'photo'}-${photo.condition ?? 'unknown'}`);
+    if (!Array.isArray(photo.entries) || photo.entries.length === 0) {
+      throw new Error(`Real-photo entry ${id} has no ground-truth boxes.`);
+    }
+    const filePath = path.resolve(dir, String(photo.file ?? ''));
+    if (!isInside(dir, filePath)) {
+      throw new Error(`Real-photo image "${photo.file}" must stay inside its local photo folder.`);
+    }
+    if (!existsSync(filePath)) throw new Error(`Missing real-photo image: ${photo.file}`);
+    const extension = path.extname(filePath).toLowerCase();
+    const mime =
+      extension === '.jpg' || extension === '.jpeg'
+        ? 'image/jpeg'
+        : extension === '.webp'
+          ? 'image/webp'
+          : 'image/png';
+    photos.push({
+      id,
+      planId: id,
+      sheetId: photo.sheetId ?? id,
+      condition: photo.condition ?? 'unknown',
+      mime,
+      base64: readFileSync(filePath).toString('base64'),
+      entries: photo.entries.map((entry) => ({
+        kind: entry.kind,
+        value: entry.value,
+        box: entry.box,
+      })),
+    });
+  }
+  return { dir, manifest, photos };
+}
+
 function resolveOutputPath(options) {
   if (!options.out) {
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
@@ -214,8 +289,55 @@ function buildAblationConfigs() {
   ];
 }
 
+function buildConditionalConfig() {
+  return {
+    id: 'conditional',
+    label: 'Capture-conditioned prep',
+    conditional: true,
+    includeCapture: true,
+  };
+}
+
+function prepFromConditionDecision(conditionDecision) {
+  const helpful = new Set(conditionDecision?.helpfulSteps ?? []);
+  const toneDecision = (conditionDecision?.decisions ?? [])
+    .filter((decision) => decision.helpsWithoutRaisingWrongHC)
+    .filter((decision) => decision.id === 'adaptive-threshold' || decision.id === 'clahe')
+    .sort((a, b) => b.exact - a.exact)[0];
+  const prep = buildOffPrep();
+  prep.perspective = helpful.has('perspective');
+  prep.backgroundFlatten = helpful.has('background-flatten');
+  prep.tone = toneDecision?.id ?? 'none';
+  prep.upscale = helpful.has('upscale');
+  return prep;
+}
+
+function buildConditionalRules(conditionDecisions) {
+  return Object.fromEntries(
+    LIGHTING_CONDITIONS.map((condition) => {
+      const decision = conditionDecisions?.[condition];
+      return [
+        condition,
+        {
+          helpfulSteps: decision?.helpfulSteps ?? [],
+          prep: prepFromConditionDecision(decision),
+        },
+      ];
+    }),
+  );
+}
+
 function emptyKindStats() {
-  return { total: 0, exact: 0, near: 0, wrong: 0, blank: 0, wrongHighConfidence: 0 };
+  return {
+    total: 0,
+    exact: 0,
+    near: 0,
+    wrong: 0,
+    blank: 0,
+    wrongHighConfidence: 0,
+    highConfidence: 0,
+    highConfidenceCorrect: 0,
+  };
 }
 
 function emptyStats() {
@@ -275,9 +397,10 @@ function parseNumericText(text) {
 function classifyEntry(entry, highConfidenceThreshold) {
   const candidate = entry.candidate;
   if (!candidate || String(candidate.text ?? '').trim() === '') {
-    return { classification: 'blank', wrongHighConfidence: false };
+    return { classification: 'blank', wrongHighConfidence: false, highConfidence: false };
   }
   const confidence = Number.isFinite(Number(candidate.confidence)) ? Number(candidate.confidence) : 0;
+  const highConfidence = confidence >= highConfidenceThreshold;
   let exact = false;
   let near = false;
   if (entry.kind === 'bearing') {
@@ -304,7 +427,8 @@ function classifyEntry(entry, highConfidenceThreshold) {
   return {
     classification,
     wrongHighConfidence:
-      classification !== 'exact' && classification !== 'blank' && confidence >= highConfidenceThreshold,
+      classification !== 'exact' && classification !== 'blank' && highConfidence,
+    highConfidence,
   };
 }
 
@@ -314,9 +438,16 @@ function scoreEntries(entries, highConfidenceThreshold) {
     if (!KINDS.includes(entry.kind)) continue;
     const bucket = stats[entry.kind];
     bucket.total += 1;
-    const { classification, wrongHighConfidence } = classifyEntry(entry, highConfidenceThreshold);
+    const { classification, wrongHighConfidence, highConfidence } = classifyEntry(
+      entry,
+      highConfidenceThreshold,
+    );
     bucket[classification] += 1;
     if (wrongHighConfidence) bucket.wrongHighConfidence += 1;
+    if (highConfidence) {
+      bucket.highConfidence += 1;
+      if (classification === 'exact') bucket.highConfidenceCorrect += 1;
+    }
   }
   return stats;
 }
@@ -429,6 +560,10 @@ async function runBatch(page, { planPayloads, configs, conditions }) {
   return page.evaluate(
     async ({ planPayloads, configs, conditions }) => {
       const { createCropReader } = await import('/src/features/import/reader/crop-ocr.ts');
+      const { measureCaptureQuality, assessCapture } = await import(
+        '/src/domain/survey/import/capture-quality.ts'
+      );
+      const { prepForCaptureCondition } = await import('/src/domain/survey/import/prep.ts');
       const originalCondition = 'original';
       const farScale = 0.55;
       const angledScale = 0.86;
@@ -436,6 +571,7 @@ async function runBatch(page, { planPayloads, configs, conditions }) {
       const brightFilter = 'brightness(1.35) contrast(0.95)';
       const dimFilter = 'brightness(0.55)';
       const shadowDarkness = 0.62;
+      const analysisMaxEdge = 1024;
 
       const decodeBitmap = async (base64, mime) => {
         const binary = atob(base64);
@@ -451,6 +587,45 @@ async function runBatch(page, { planPayloads, configs, conditions }) {
         canvas.width = Math.max(1, Math.round(width));
         canvas.height = Math.max(1, Math.round(height));
         return canvas;
+      };
+
+      const assessVariant = (source, width, height) => {
+        const scale = Math.min(1, analysisMaxEdge / Math.max(width, height));
+        const analysisWidth = Math.max(1, Math.round(width * scale));
+        const analysisHeight = Math.max(1, Math.round(height * scale));
+        const canvas = makeCanvas(analysisWidth, analysisHeight);
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(source, 0, 0, analysisWidth, analysisHeight);
+        const pixels = context.getImageData(0, 0, analysisWidth, analysisHeight).data;
+        const measured = measureCaptureQuality({
+          width: analysisWidth,
+          height: analysisHeight,
+          data: pixels,
+        });
+        const assessment = assessCapture({
+          ...measured,
+          width,
+          height,
+          longEdge: Math.max(width, height),
+          megapixels: (width * height) / 1_000_000,
+        });
+        canvas.width = 1;
+        canvas.height = 1;
+        return {
+          detectedCondition: assessment.detectedCondition,
+          warnings: assessment.warnings.map((warning) => ({
+            code: warning.code,
+            severity: warning.severity,
+          })),
+          retakeRecommended: assessment.retakeRecommended,
+          illuminationRange: Number(measured.illuminationRange.toFixed(1)),
+          textSkewDegrees: measured.textSkewDegrees,
+          meanLuma: Number(measured.meanLuma.toFixed(1)),
+          lumaStdDev: Number(measured.lumaStdDev.toFixed(1)),
+          clippedHighlightRatio: Number(measured.clippedHighlightRatio.toFixed(3)),
+        };
       };
 
       const identityBox = (box) => ({ ...box });
@@ -538,7 +713,16 @@ async function runBatch(page, { planPayloads, configs, conditions }) {
 
       const results = [];
       for (const config of configs) {
-        const reader = createCropReader({ prep: config.prep });
+        const readerCache = new Map();
+        const getReader = (prep) => {
+          const key = JSON.stringify(prep ?? null);
+          let reader = readerCache.get(key);
+          if (!reader) {
+            reader = createCropReader(prep ? { prep } : {});
+            readerCache.set(key, reader);
+          }
+          return reader;
+        };
         try {
           for (const payload of planPayloads) {
             const baseBitmap = await decodeBitmap(payload.base64, payload.mime);
@@ -551,6 +735,14 @@ async function runBatch(page, { planPayloads, configs, conditions }) {
             try {
               for (const condition of conditions) {
                 const variant = makeVariant(baseBitmap, condition);
+                const capture =
+                  config.conditional || config.includeCapture
+                    ? assessVariant(variant.source, variant.width, variant.height)
+                    : null;
+                const appliedPrep = config.conditional
+                  ? prepForCaptureCondition(capture?.detectedCondition ?? null)
+                  : config.prep;
+                const reader = getReader(appliedPrep);
                 const entries = [];
                 const planStartedAt = performance.now();
                 for (const entry of payload.entries) {
@@ -598,6 +790,8 @@ async function runBatch(page, { planPayloads, configs, conditions }) {
                   width: variant.width,
                   height: variant.height,
                   elapsedMs: Math.round(performance.now() - planStartedAt),
+                  ...(capture ? { capture } : {}),
+                  ...(config.conditional ? { appliedPrep } : {}),
                   entries,
                 });
                 if (variant.source !== baseBitmap && variant.source instanceof HTMLCanvasElement) {
@@ -610,7 +804,7 @@ async function runBatch(page, { planPayloads, configs, conditions }) {
             }
           }
         } finally {
-          await reader.close();
+          for (const reader of readerCache.values()) await reader.close();
         }
       }
       return results;
@@ -646,40 +840,196 @@ function formatCounts(stats) {
     blank: total.blank,
     wrongHighConfidence: total.wrongHighConfidence,
     wrongHighConfidenceRate: percent(total.wrongHighConfidence),
+    highConfidence: total.highConfidence,
+    highConfidenceCorrect: total.highConfidenceCorrect,
   };
 }
 
 function printStatsTable(title, rows) {
   console.log(`\n${title}`);
   console.log(
-    'label                  field      total exact near wrong blank wrongHC',
+    'label                  field      total exact near wrong blank wrongHC hiConf hiCorrect',
   );
   for (const row of rows) {
     const stats = row.stats;
     for (const kind of KINDS) {
       const bucket = stats[kind];
       console.log(
-        `${row.label.padEnd(22)} ${kind.padEnd(9)} ${String(bucket.total).padStart(5)} ${String(bucket.exact).padStart(5)} ${String(bucket.near).padStart(4)} ${String(bucket.wrong).padStart(5)} ${String(bucket.blank).padStart(5)} ${String(bucket.wrongHighConfidence).padStart(7)}`,
+        `${row.label.padEnd(22)} ${kind.padEnd(9)} ${String(bucket.total).padStart(5)} ${String(bucket.exact).padStart(5)} ${String(bucket.near).padStart(4)} ${String(bucket.wrong).padStart(5)} ${String(bucket.blank).padStart(5)} ${String(bucket.wrongHighConfidence).padStart(7)} ${String(bucket.highConfidence).padStart(6)} ${String(bucket.highConfidenceCorrect).padStart(9)}`,
       );
     }
     const total = formatCounts(stats);
     console.log(
-      `${row.label.padEnd(22)} ${'TOTAL'.padEnd(9)} ${String(total.total).padStart(5)} ${String(total.exact).padStart(5)} (${total.exactRate}) near=${total.near} wrong=${total.wrong} blank=${total.blank} wrongHC=${total.wrongHighConfidence} (${total.wrongHighConfidenceRate})`,
+      `${row.label.padEnd(22)} ${'TOTAL'.padEnd(9)} ${String(total.total).padStart(5)} ${String(total.exact).padStart(5)} (${total.exactRate}) near=${total.near} wrong=${total.wrong} blank=${total.blank} wrongHC=${total.wrongHighConfidence} (${total.wrongHighConfidenceRate}) hiConf=${total.highConfidence} hiCorrect=${total.highConfidenceCorrect}`,
     );
   }
+}
+
+function chooseConditionDecisions(ablationConfigs, aggregate) {
+  const result = {};
+  for (const condition of ALL_CONDITIONS) {
+    const baselineStats = aggregate.baseline?.[condition];
+    if (!baselineStats) continue;
+    const baselineExact = exactTotal(baselineStats);
+    const baselineWrong = wrongHighConfidenceTotal(baselineStats);
+    const decisions = [];
+    for (const config of ablationConfigs) {
+      if (config.id === 'baseline') continue;
+      const stats = aggregate[config.id]?.[condition];
+      if (!stats) continue;
+      const exact = exactTotal(stats);
+      const wrongHighConfidence = wrongHighConfidenceTotal(stats);
+      decisions.push({
+        id: config.id,
+        exact,
+        exactDelta: exact - baselineExact,
+        wrongHighConfidence,
+        wrongHighConfidenceDelta: wrongHighConfidence - baselineWrong,
+        helpsWithoutRaisingWrongHC:
+          exact > baselineExact && wrongHighConfidence <= baselineWrong,
+      });
+    }
+    result[condition] = {
+      baselineExact,
+      baselineWrongHighConfidence: baselineWrong,
+      decisions,
+      helpfulSteps: decisions
+        .filter((decision) => decision.helpsWithoutRaisingWrongHC)
+        .map((decision) => decision.id),
+    };
+  }
+  return result;
+}
+
+function runReadsCorrectly(run, highConfidenceThreshold) {
+  const total = summarizeStats(scoreEntries(run.entries, highConfidenceThreshold));
+  return total.total > 0 && total.exact === total.total;
+}
+
+function evaluateCaptureGate(runs, highConfidenceThreshold) {
+  const lightingRuns = runs.filter((run) => run.condition !== ORIGINAL_CONDITION);
+  const images = lightingRuns.map((run) => ({
+    planId: run.planId,
+    condition: run.condition,
+    readsCorrectly: runReadsCorrectly(run, highConfidenceThreshold),
+    capture: run.capture ?? null,
+  }));
+  const gateFlags = {
+    retakeRecommended: (image) => image.capture?.retakeRecommended === true,
+    anyQualityWarning: (image) => (image.capture?.warnings?.length ?? 0) > 0,
+    detectedCondition: (image) => Boolean(image.capture?.detectedCondition),
+    warningOrCondition: (image) =>
+      (image.capture?.warnings?.length ?? 0) > 0 || Boolean(image.capture?.detectedCondition),
+  };
+  const failing = images.filter((image) => !image.readsCorrectly);
+  const passing = images.filter((image) => image.readsCorrectly);
+  const gates = {};
+  for (const [name, flag] of Object.entries(gateFlags)) {
+    const flagged = images.filter(flag);
+    const flaggedFailing = flagged.filter((image) => !image.readsCorrectly);
+    const flaggedPassing = flagged.filter((image) => image.readsCorrectly);
+    const recall = failing.length > 0 ? flaggedFailing.length / failing.length : 0;
+    const falseAlarmShare = flagged.length > 0 ? flaggedPassing.length / flagged.length : 0;
+    gates[name] = {
+      flaggedImages: flagged.length,
+      flaggedFailingImages: flaggedFailing.length,
+      flaggedPassingImages: flaggedPassing.length,
+      recall,
+      recallPercent: `${(recall * 100).toFixed(1)}%`,
+      falseAlarmShare,
+      falseAlarmSharePercent: `${(falseAlarmShare * 100).toFixed(1)}%`,
+    };
+  }
+  return {
+    outcomeConfig: 'conditional',
+    passingImageDefinition: 'every evaluated ground-truth box for the image is an exact match',
+    lightingImageCount: images.length,
+    failingImages: failing.length,
+    passingImages: passing.length,
+    gates,
+  };
+}
+
+function taskCachePath(configId, condition) {
+  const safe = (value) => value.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return path.join(DEFAULT_RESULTS_DIR, 'matrix-cache', `${safe(configId)}__${safe(condition)}.json`);
+}
+
+async function runMatrixParallel({
+  pages,
+  planPayloads,
+  configs,
+  conditions,
+  resume,
+  planIds,
+  entryCount,
+}) {
+  const cacheDir = path.join(DEFAULT_RESULTS_DIR, 'matrix-cache');
+  mkdirSync(cacheDir, { recursive: true });
+  const tasks = [];
+  for (const condition of conditions) {
+    for (const config of configs) tasks.push({ config, condition });
+  }
+  const taskResults = new Map();
+  let nextTask = 0;
+  const runWorker = async (page) => {
+    for (;;) {
+      const index = nextTask;
+      nextTask += 1;
+      if (index >= tasks.length) return;
+      const { config, condition } = tasks[index];
+      const cachePath = taskCachePath(config.id, condition);
+      if (resume && existsSync(cachePath)) {
+        try {
+          const cached = JSON.parse(readFileSync(cachePath, 'utf8'));
+          const ids = cached.planIds ?? [];
+          const samePlanIds =
+            Array.isArray(ids) &&
+            ids.length === planIds.length &&
+            ids.every((id, idIndex) => id === planIds[idIndex]);
+          if (cached.entryCount === entryCount && samePlanIds && Array.isArray(cached.runs)) {
+            taskResults.set(`${config.id}::${condition}`, cached.runs);
+            console.log(`  [${index + 1}/${tasks.length}] ${config.id} / ${condition} (cached)`);
+            continue;
+          }
+        } catch {
+          // Ignore a damaged local cache entry and re-run the task.
+        }
+      }
+      const startedAt = Date.now();
+      const runs = await runBatch(page, {
+        planPayloads,
+        configs: [config],
+        conditions: [condition],
+      });
+      const payload = { configId: config.id, condition, planIds, entryCount, runs };
+      writeFileSync(cachePath, JSON.stringify(payload));
+      taskResults.set(`${config.id}::${condition}`, runs);
+      console.log(
+        `  [${index + 1}/${tasks.length}] ${config.id} / ${condition} done in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
+      );
+    }
+  };
+  await Promise.all(pages.map((page) => runWorker(page)));
+  const ordered = [];
+  for (const condition of conditions) {
+    for (const config of configs) ordered.push(...(taskResults.get(`${config.id}::${condition}`) ?? []));
+  }
+  return ordered;
 }
 
 function printBearingNotice() {
   console.log('\nPer-field counts are counts of evaluated label boxes.');
   console.log('near = within 1% for distance/area or within 1° for bearings.');
   console.log(`wrongHC = non-exact, non-blank reading with confidence >= ${HIGH_CONFIDENCE_THRESHOLD}%.`);
+  console.log('hiConf = non-blank readings at or above the confidence threshold; hiCorrect = exact ones.');
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {
     console.log(
-      'Usage: node scripts/ocr-eval.mjs [--ids=1,8] [--conditions=original,bright] [--skip-ablation] [--skip-lighting] [--out=filename.json] [--plans-dir=dir]',
+      'Usage: node scripts/ocr-eval.mjs [--ids=1,8] [--conditions=original,bright] [--skip-ablation] [--skip-lighting] [--skip-real-photos] [--photo-set=dir] [--matrix-only] [--resume] [--workers=4] [--out=filename.json] [--plans-dir=dir]',
     );
     return;
   }
@@ -688,6 +1038,8 @@ async function main() {
   const truth = JSON.parse(readFileSync(truthPath, 'utf8'));
   const positions = JSON.parse(readFileSync(positionsPath, 'utf8'));
   const planPayloads = selectPlans(options, truth, positions);
+  const photoSet =
+    options.matrixOnly || options.skipRealPhotos ? null : loadRealPhotoSet(options.photoSet);
   const outputPath = resolveOutputPath(options);
   mkdirSync(path.dirname(outputPath), { recursive: true });
 
@@ -705,17 +1057,22 @@ async function main() {
   const startedAt = Date.now();
   const { server, baseUrl } = await startLocalServer();
   const browser = await launchBrowser();
-  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-  page.setDefaultTimeout(900000);
-  page.on('pageerror', (error) => console.log('PAGEERROR', error.message));
-  page.on('console', (message) => {
-    if (message.type() !== 'error') return;
-    const text = message.text();
-    // Tesseract's WASM core reports non-fatal model diagnostics through
-    // console.error even when the local read succeeds.
-    if (/^Detected \d+ diacritics$/.test(text.trim())) return;
-    console.log('CONSOLE', text.slice(0, 300));
-  });
+  const pages = [];
+  for (let index = 0; index < options.workers; index += 1) {
+    const workerPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    workerPage.setDefaultTimeout(900000);
+    workerPage.on('pageerror', (error) => console.log('PAGEERROR', error.message));
+    workerPage.on('console', (message) => {
+      if (message.type() !== 'error') return;
+      const text = message.text();
+      // Tesseract's WASM core reports non-fatal model diagnostics through
+      // console.error even when the local read succeeds.
+      if (/^Detected \d+ diacritics$/.test(text.trim())) return;
+      console.log('CONSOLE', text.slice(0, 300));
+    });
+    pages.push(workerPage);
+  }
+  const page = pages[0];
 
   const result = {
     generatedAt: new Date().toISOString(),
@@ -726,36 +1083,46 @@ async function main() {
     conditions,
     ablation: [],
     adopted: null,
+    conditional: null,
     lighting: null,
+    captureGate: null,
+    realPhotos: null,
     aggregate: {},
     details: {},
   };
 
   try {
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await Promise.all(pages.map((workerPage) => workerPage.goto(baseUrl, { waitUntil: 'networkidle' })));
 
     const ablationConfigs = buildAblationConfigs();
     let runs = [];
     if (!options.skipAblation) {
+      const matrixConditions = options.skipLighting ? [ORIGINAL_CONDITION] : conditions;
       console.log(
-        `Running ablation: ${ablationConfigs.length} configs x ${planPayloads.length} plans (${result.entryCount} boxes), condition=original...`,
+        `Running ablation matrix: ${ablationConfigs.length} configs x ${matrixConditions.join(', ')} x ${planPayloads.length} plans (${result.entryCount} boxes per condition), workers=${options.workers}...`,
       );
-      runs = await runBatch(page, {
+      runs = await runMatrixParallel({
+        pages,
         planPayloads,
         configs: ablationConfigs,
-        conditions: [ORIGINAL_CONDITION],
+        conditions: matrixConditions,
+        resume: options.resume,
+        planIds: result.planIds,
+        entryCount: result.entryCount,
       });
       const aggregate = aggregateResults(runs, options.highConfidence);
       result.aggregate.ablation = aggregate;
       result.details.ablation = runs;
+      result.aggregate.conditionDecisions = chooseConditionDecisions(ablationConfigs, aggregate);
+      const originalCondition = aggregate.baseline?.[ORIGINAL_CONDITION] ? ORIGINAL_CONDITION : matrixConditions[0];
       const ablationStatsByConfig = Object.fromEntries(
-        ablationConfigs.map((config) => [config.id, aggregate[config.id][ORIGINAL_CONDITION]]),
+        ablationConfigs.map((config) => [config.id, aggregate[config.id][originalCondition]]),
       );
       const chosen = chooseAdoptedConfig(ablationConfigs, ablationStatsByConfig);
       result.ablation = chosen.decisions;
       result.adopted = chosen;
       result.aggregate.ablationDecisions = chosen.decisions;
-      console.log('\nAblation decisions (vs baseline, condition=original):');
+      console.log(`\nAblation decisions (vs baseline, condition=${originalCondition}):`);
       for (const decision of chosen.decisions) {
         console.log(
           `  ${decision.id}: exact ${decision.exactDelta >= 0 ? '+' : ''}${decision.exactDelta}, wrongHC ${decision.wrongHighConfidenceDelta >= 0 ? '+' : ''}${decision.wrongHighConfidenceDelta} -> ${decision.kept ? 'KEEP' : 'DROP'}`,
@@ -763,76 +1130,64 @@ async function main() {
       }
       console.log(`Retained prep steps: ${chosen.keptIds.length > 0 ? chosen.keptIds.join(', ') : '(none)'}`);
       if (chosen.toneChoice) console.log(`Tone choice: ${chosen.toneChoice}`);
+      for (const condition of matrixConditions) {
+        const conditionDecision = result.aggregate.conditionDecisions[condition];
+        console.log(
+          `  condition ${condition}: ${conditionDecision.helpfulSteps.length > 0 ? conditionDecision.helpfulSteps.join(', ') : '(no step helps without raising wrongHC)'}`,
+        );
+      }
     } else {
       result.adopted = { id: 'default', label: 'App default prep pipeline', prep: null, keptIds: [] };
     }
 
-    const adoptedPrep = result.adopted?.prep ?? null;
-    const adoptedConfig = adoptedPrep
-      ? { id: 'adopted', prep: adoptedPrep }
-      : { id: 'default' };
+    const adoptedPrep = result.adopted?.prep ?? buildOffPrep();
+    const adoptedConfig = {
+      id: result.adopted?.keptIds?.length > 0 ? 'adopted' : 'default',
+      prep: adoptedPrep,
+    };
 
-    if (!options.skipLighting) {
-      const lightingConditions = conditions.filter((condition) => condition !== ORIGINAL_CONDITION);
-      const conditionList = [ORIGINAL_CONDITION, ...lightingConditions];
-      if (options.skipAblation) {
-        console.log(
-          `Running default reader under conditions: ${conditionList.join(', ')}...`,
+    if (options.matrixOnly) {
+      // Matrix-only run for examining per-condition ablations before running
+      // any conditional or adopted pipeline choices.
+    } else {
+      if (!options.skipLighting) {
+        const lightingConditions = conditions.filter(
+          (condition) => condition !== ORIGINAL_CONDITION,
         );
-        const lightingRuns = await runBatch(page, {
-          planPayloads,
-          configs: [adoptedConfig],
-          conditions: conditionList,
-        });
-        const aggregate = aggregateResults(lightingRuns, options.highConfidence);
-        result.aggregate.lighting = aggregate;
-        result.details.lighting = lightingRuns;
-        result.lighting = { configId: adoptedConfig.id, conditions: conditionList };
-      } else {
-        const lightingRuns = [];
-        if (lightingConditions.length > 0) {
-          console.log(
-            `Running lighting set with adopted prep (${adoptedPrep ? JSON.stringify(adoptedPrep) : 'default'}): ${lightingConditions.join(', ')}...`,
+        const conditionList = [ORIGINAL_CONDITION, ...lightingConditions];
+        if (
+          !options.skipAblation &&
+          result.adopted?.keptIds?.length === 0 &&
+          result.aggregate.ablation?.baseline
+        ) {
+          // The default all-off reader equals the baseline ablation, so reuse
+          // its cached stats instead of running the same matrix again.
+          const baselineAggregate = {};
+          for (const condition of conditionList) {
+            if (result.aggregate.ablation.baseline[condition]) {
+              baselineAggregate[condition] = result.aggregate.ablation.baseline[condition];
+            }
+          }
+          result.aggregate.lighting = { baseline: baselineAggregate };
+          result.details.lighting = (result.details.ablation ?? []).filter(
+            (run) => run.configId === 'baseline' && conditionList.includes(run.condition),
           );
-          const runsLighting = await runBatch(page, {
-            planPayloads,
-            configs: [adoptedConfig],
-            conditions: lightingConditions,
-          });
-          lightingRuns.push(...runsLighting);
-        }
-        const aggregate = aggregateResults(lightingRuns, options.highConfidence);
-        // Preserve the original-condition result from the adopted combined
-        // run if it was run; otherwise fall back to baseline when no steps were
-        // kept (the adopted config equals baseline).
-        let originalStats;
-        if (result.adopted.keptIds.length === 0) {
-          originalStats = result.aggregate.ablation?.baseline?.[ORIGINAL_CONDITION];
+          result.lighting = { configId: 'baseline', conditions: conditionList };
         } else {
-          const originalRun = await runBatch(page, {
+          console.log(
+            `Running lighting set with adopted prep (${JSON.stringify(adoptedPrep)}): ${conditionList.join(', ')}...`,
+          );
+          const lightingRuns = await runBatch(page, {
             planPayloads,
             configs: [adoptedConfig],
-            conditions: [ORIGINAL_CONDITION],
+            conditions: conditionList,
           });
-          lightingRuns.unshift(...originalRun);
-          const originalAggregate = aggregateResults(originalRun, options.highConfidence);
-          originalStats = originalAggregate[adoptedConfig.id]?.[ORIGINAL_CONDITION];
-          result.details.adoptedOriginal = originalRun;
+          const aggregate = aggregateResults(lightingRuns, options.highConfidence);
+          result.aggregate.lighting = aggregate;
+          result.details.lighting = lightingRuns;
+          result.lighting = { configId: adoptedConfig.id, conditions: conditionList };
         }
-        result.aggregate.lighting = {
-          ...aggregate,
-          ...(originalStats ? { [adoptedConfig.id]: { ...(aggregate[adoptedConfig.id] ?? {}), [ORIGINAL_CONDITION]: originalStats } } : {}),
-        };
-        result.details.lighting = lightingRuns;
-        result.lighting = {
-          configId: adoptedConfig.id,
-          conditions: [ORIGINAL_CONDITION, ...lightingConditions],
-        };
-      }
-    } else if (result.aggregate.ablation) {
-      // Light mode without lighting: still score the adopted combination on
-      // the original condition when steps were kept.
-      if (result.adopted?.keptIds?.length > 0) {
+      } else if (result.aggregate.ablation && result.adopted?.keptIds?.length > 0) {
         console.log('Running adopted combined prep on the original condition...');
         const runsAdopted = await runBatch(page, {
           planPayloads,
@@ -843,9 +1198,98 @@ async function main() {
         result.aggregate.adoptedOriginal = aggregate;
         result.details.adoptedOriginal = runsAdopted;
       }
+
+      const conditionalConfig = buildConditionalConfig();
+      console.log(
+        `Running capture-conditioned prep on conditions: ${conditions.join(', ')} (workers=${options.workers})...`,
+      );
+      const conditionalRuns = await runMatrixParallel({
+        pages,
+        planPayloads,
+        configs: [conditionalConfig],
+        conditions,
+        resume: options.resume,
+        planIds: result.planIds,
+        entryCount: result.entryCount,
+      });
+      const conditionalAggregate = aggregateResults(conditionalRuns, options.highConfidence);
+      result.aggregate.conditional = conditionalAggregate;
+      result.details.conditional = conditionalRuns;
+      result.conditional = {
+        id: 'conditional',
+        label: conditionalConfig.label,
+        conditions,
+        rules: result.aggregate.conditionDecisions
+          ? buildConditionalRules(result.aggregate.conditionDecisions)
+          : null,
+      };
+      const lightingConditionSet = new Set(
+        conditions.filter((condition) => condition !== ORIGINAL_CONDITION),
+      );
+      if (lightingConditionSet.size > 0) {
+        result.captureGate = evaluateCaptureGate(
+          conditionalRuns.filter((run) => lightingConditionSet.has(run.condition)),
+          options.highConfidence,
+        );
+      }
+    }
+
+    if (photoSet) {
+      console.log(
+        `Running real-photo test set: ${photoSet.photos.length} local camera-simulated printed sheets (baseline and conditional)...`,
+      );
+      const photoConfigs = [
+        { id: 'baseline', prep: buildOffPrep() },
+        buildConditionalConfig(),
+      ];
+      const photoRuns = await runBatch(page, {
+        planPayloads: photoSet.photos,
+        configs: photoConfigs,
+        conditions: [ORIGINAL_CONDITION],
+      });
+      const photoAggregate = aggregateResults(photoRuns, options.highConfidence);
+      const conditionById = new Map(
+        photoSet.photos.map((photo) => [photo.planId, photo.condition]),
+      );
+      const summarizePhotoConfig = (configId) => {
+        const entriesByCondition = new Map();
+        for (const run of photoRuns) {
+          if (run.configId !== configId) continue;
+          const condition = conditionById.get(run.planId) ?? 'unknown';
+          if (!entriesByCondition.has(condition)) entriesByCondition.set(condition, []);
+          entriesByCondition.get(condition).push(...run.entries);
+        }
+        return {
+          overall: photoAggregate[configId]?.[ORIGINAL_CONDITION] ?? emptyStats(),
+          byCondition: Object.fromEntries(
+            [...entriesByCondition.entries()].map(([condition, entries]) => [
+              condition,
+              scoreEntries(entries, options.highConfidence),
+            ]),
+          ),
+        };
+      };
+      const detectedConditions = {};
+      for (const run of photoRuns) {
+        if (run.configId !== 'conditional') continue;
+        const condition = run.capture?.detectedCondition ?? 'none';
+        detectedConditions[condition] = (detectedConditions[condition] ?? 0) + 1;
+      }
+      result.realPhotos = {
+        photoCount: photoSet.photos.length,
+        entryCount: photoSet.photos.reduce((sum, photo) => sum + photo.entries.length, 0),
+        configs: ['baseline', 'conditional'],
+        conditions: [...new Set(photoSet.photos.map((photo) => photo.condition))],
+        detectedConditions,
+      };
+      result.aggregate.realPhotos = {
+        baseline: summarizePhotoConfig('baseline'),
+        conditional: summarizePhotoConfig('conditional'),
+      };
+      result.details.realPhotos = photoRuns;
     }
   } finally {
-    await page.close().catch(() => undefined);
+    await Promise.all(pages.map((workerPage) => workerPage.close().catch(() => undefined)));
     await browser.close().catch(() => undefined);
     await server.close().catch(() => undefined);
   }
@@ -859,13 +1303,26 @@ async function main() {
 
   if (result.aggregate.ablation) {
     const configs = buildAblationConfigs();
+    const matrixConditions = result.conditions.filter((condition) =>
+      result.aggregate.ablation.baseline?.[condition],
+    );
+    const firstCondition = matrixConditions[0] ?? ORIGINAL_CONDITION;
     printStatsTable(
-      'Ablation — original condition',
+      `Ablation - ${firstCondition} condition`,
       configs.map((config) => ({
         label: config.label,
-        stats: result.aggregate.ablation[config.id]?.[ORIGINAL_CONDITION] ?? emptyStats(),
+        stats: result.aggregate.ablation[config.id]?.[firstCondition] ?? emptyStats(),
       })),
     );
+    for (const condition of matrixConditions.slice(1)) {
+      printStatsTable(
+        `Ablation - ${condition} condition`,
+        configs.map((config) => ({
+          label: config.label,
+          stats: result.aggregate.ablation[config.id]?.[condition] ?? emptyStats(),
+        })),
+      );
+    }
   }
   if (result.aggregate.adoptedOriginal?.adopted) {
     printStatsTable('Adopted combined steps — original condition', [
@@ -876,7 +1333,7 @@ async function main() {
     const lighting = result.aggregate.lighting;
     const configId = Object.keys(lighting)[0];
     if (configId) {
-      printStatsTable('Lighting set — adopted reader', [
+      printStatsTable('Lighting set - default reader', [
         ...(lighting[configId]?.[ORIGINAL_CONDITION]
           ? [{ label: 'original', stats: lighting[configId][ORIGINAL_CONDITION] }]
           : []),
@@ -884,6 +1341,47 @@ async function main() {
           (condition) => ({ label: condition, stats: lighting[configId][condition] }),
         ),
       ]);
+    }
+  }
+  if (result.aggregate.conditional) {
+    const conditional = result.aggregate.conditional.conditional ?? {};
+    printStatsTable(
+      'Capture-conditioned prep - by condition',
+      result.conditions
+        .filter((condition) => conditional[condition])
+        .map((condition) => ({ label: condition, stats: conditional[condition] })),
+    );
+  }
+  if (result.captureGate) {
+    console.log('\nCapture gate - lighting set');
+    console.log(
+      `  images=${result.captureGate.lightingImageCount}, failing=${result.captureGate.failingImages}, passing=${result.captureGate.passingImages} (${result.captureGate.passingImageDefinition})`,
+    );
+    console.log('  gate                   flagged failing flagged-correct recall false-alarm');
+    for (const [name, gate] of Object.entries(result.captureGate.gates)) {
+      console.log(
+        `  ${name.padEnd(22)} ${String(gate.flaggedImages).padStart(7)} ${String(gate.flaggedFailingImages).padStart(7)} ${String(gate.flaggedPassingImages).padStart(14)} ${gate.recallPercent.padStart(6)} ${gate.falseAlarmSharePercent.padStart(11)}`,
+      );
+    }
+  }
+  if (result.aggregate.realPhotos) {
+    for (const configId of ['baseline', 'conditional']) {
+      const config = result.aggregate.realPhotos[configId];
+      if (!config) continue;
+      printStatsTable(`Real-photo test set - ${configId} (separate)`, [
+        { label: 'overall', stats: config.overall },
+        ...Object.entries(config.byCondition).map(([condition, stats]) => ({
+          label: `photo:${condition}`,
+          stats,
+        })),
+      ]);
+    }
+    if (result.realPhotos?.detectedConditions) {
+      console.log(
+        `Real-photo detected conditions: ${Object.entries(result.realPhotos.detectedConditions)
+          .map(([condition, count]) => `${condition}=${count}`)
+          .join(', ')}`,
+      );
     }
   }
   printBearingNotice();

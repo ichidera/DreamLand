@@ -3,6 +3,7 @@ import {
   CAPTURE_HISTOGRAM_BINS,
   GLARE_SEVERE_RATIO,
   assessCapture,
+  detectCaptureCondition,
   measureCaptureQuality,
 } from './capture-quality';
 import { createPixelImage, writeGray, type PixelImage } from './pixel-image';
@@ -52,6 +53,58 @@ describe('capture quality metrics', () => {
     expect(metrics.megapixels).toBeCloseTo(0.008, 6);
     expect(metrics.glareRatio).toBeCloseTo(900 / 8000, 6);
     expect(metrics.clippedHighlightRatio).toBeGreaterThan(GLARE_SEVERE_RATIO);
+  });
+
+  it('measures uneven lighting across the page and dark ink-line skew', () => {
+    const flat = measureCaptureQuality(grayImage(120, 120, () => 180));
+    expect(flat.illuminationRange).toBe(0);
+    const uneven = measureCaptureQuality(
+      grayImage(120, 120, (x) => Math.round(70 + (x / 119) * 170)),
+    );
+    expect(uneven.illuminationRange).toBeGreaterThan(60);
+    const slope = Math.tan((8 * Math.PI) / 180);
+    const slanted = measureCaptureQuality(
+      grayImage(256, 256, (x, y) => {
+        const distance = ((y - 128 - (x - 128) * slope) % 40 + 40) % 40;
+        return distance < 3 ? 20 : 245;
+      }),
+    );
+    expect(Math.abs(slanted.textSkewDegrees)).toBeGreaterThanOrEqual(6);
+    expect(Math.abs(slanted.textSkewDegrees)).toBeLessThanOrEqual(10);
+    expect(flat.textSkewDegrees).toBe(0);
+  });
+
+  it('detects one dominant capture condition for conditional prep', () => {
+    const sharp = measureCaptureQuality(checkerboard());
+    const base = {
+      ...sharp,
+      width: 2000,
+      height: 1500,
+      longEdge: 2000,
+      megapixels: 3,
+      meanLuma: 200,
+      lumaStdDev: 50,
+      clippedHighlightRatio: 0.6,
+      glareRatio: 0,
+      illuminationRange: 0,
+      textSkewDegrees: 0,
+    };
+    expect(detectCaptureCondition(base)).toBeNull();
+    expect(detectCaptureCondition({ ...base, illuminationRange: 72, textSkewDegrees: 3 })).toBeNull();
+    expect(detectCaptureCondition({ ...base, illuminationRange: 90, textSkewDegrees: -8 })).toBe(
+      'shadowed',
+    );
+    expect(detectCaptureCondition({ ...base, textSkewDegrees: 4 })).toBe('angled');
+    expect(detectCaptureCondition({ ...base, textSkewDegrees: -8, longEdge: 600 })).toBe('angled');
+    expect(detectCaptureCondition({ ...base, meanLuma: 120, lumaStdDev: 25 })).toBe('dim');
+    expect(detectCaptureCondition({ ...base, lumaStdDev: 25 })).toBeNull();
+    expect(
+      detectCaptureCondition({ ...base, meanLuma: 240, clippedHighlightRatio: 0.01 }),
+    ).toBe('bright');
+    expect(
+      detectCaptureCondition({ ...base, meanLuma: 240, clippedHighlightRatio: 0.5, longEdge: 900 }),
+    ).toBe('far');
+    expect(assessCapture({ ...base, illuminationRange: 90 }).detectedCondition).toBe('shadowed');
   });
 
   it('flags severe blur, dark/bright exposure, glare and small size', () => {

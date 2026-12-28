@@ -1,4 +1,5 @@
 import type { NormalizedBox } from './candidates';
+import type { CaptureCondition } from './capture-quality';
 import {
   clonePixelImage,
   createPixelImage,
@@ -133,6 +134,36 @@ export function normalizePrepOptions(input: PrepPipelineInput = {}): PrepPipelin
     upscaleFactor,
     corners: input.corners ?? null,
   };
+}
+
+/**
+ * Condition-specific steps kept from the lighting ablation matrix. A condition
+ * with no step that improves exact matches without raising wrong-high-confidence
+ * readings stays all-off; DEFAULT_PREP_PIPELINE remains the all-off default.
+ */
+export const CONDITIONAL_PREP_STEPS: Record<CaptureCondition, readonly PrepStepId[]> = {
+  bright: [],
+  dim: [],
+  shadowed: ['background-flatten', 'clahe'],
+  angled: [],
+  far: ['background-flatten'],
+};
+
+export function prepForCaptureCondition(
+  condition: CaptureCondition | null | undefined,
+): PrepPipelineOptions {
+  const steps = condition ? CONDITIONAL_PREP_STEPS[condition] : [];
+  return normalizePrepOptions({
+    backgroundFlatten: steps.includes('background-flatten'),
+    tone: steps.includes('adaptive-threshold')
+      ? 'adaptive-threshold'
+      : steps.includes('clahe')
+        ? 'clahe'
+        : 'none',
+    perspective: steps.includes('perspective'),
+    upscale: steps.includes('upscale'),
+    upscaleFactor: PREP_UPSCALE_FACTOR,
+  });
 }
 
 export function hasNonPerspectivePrepSteps(options: PrepPipelineOptions): boolean {

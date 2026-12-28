@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createPixelImage, writeGray, type PixelImage } from './pixel-image';
 import {
+  CONDITIONAL_PREP_STEPS,
+  DEFAULT_PREP_PIPELINE,
   applyAdaptiveThreshold,
   applyClahe,
   detectPageCorners,
@@ -9,6 +11,7 @@ import {
   mapBoxThroughPerspective,
   normalizePrepOptions,
   planPagePerspective,
+  prepForCaptureCondition,
   runPrepPipeline,
   upscaleImage,
   warpPerspective,
@@ -186,5 +189,34 @@ describe('photo preparation steps', () => {
     expect(perspective.steps).toEqual(['perspective']);
     expect(perspective.perspective).not.toBeNull();
     expect(perspective.image.width).toBeGreaterThan(70);
+  });
+
+  it('keeps defaults all-off and enables only evidence-backed conditional steps', () => {
+    expect(DEFAULT_PREP_PIPELINE).toEqual({
+      perspective: false,
+      backgroundFlatten: false,
+      tone: 'none',
+      upscale: false,
+      upscaleFactor: 2,
+      corners: null,
+    });
+    expect(CONDITIONAL_PREP_STEPS.shadowed).toEqual(['background-flatten', 'clahe']);
+    expect(CONDITIONAL_PREP_STEPS.far).toEqual(['background-flatten']);
+    expect(prepForCaptureCondition(null)).toEqual(DEFAULT_PREP_PIPELINE);
+    expect(prepForCaptureCondition('bright')).toEqual(DEFAULT_PREP_PIPELINE);
+    expect(prepForCaptureCondition('dim')).toEqual(DEFAULT_PREP_PIPELINE);
+    expect(prepForCaptureCondition('angled')).toEqual(DEFAULT_PREP_PIPELINE);
+    expect(prepForCaptureCondition('shadowed')).toMatchObject({
+      backgroundFlatten: true,
+      tone: 'clahe',
+      perspective: false,
+      upscale: false,
+    });
+    expect(prepForCaptureCondition('far')).toMatchObject({
+      backgroundFlatten: true,
+      tone: 'none',
+      perspective: false,
+      upscale: false,
+    });
   });
 });
