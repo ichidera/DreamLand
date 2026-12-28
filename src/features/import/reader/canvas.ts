@@ -1,4 +1,5 @@
 /** Canvas preparation shared by the whole-page and cropped local readers. */
+import type { PixelImage } from '../../../domain/survey/import/pixel-image';
 
 export function createCanvas(width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -11,6 +12,19 @@ export function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('This browser cannot prepare images for reading.');
   return context;
+}
+
+export function canvasToPixelImage(canvas: HTMLCanvasElement): PixelImage {
+  const image = context2d(canvas).getImageData(0, 0, canvas.width, canvas.height);
+  return { width: canvas.width, height: canvas.height, data: image.data };
+}
+
+export function pixelImageToCanvas(image: PixelImage): HTMLCanvasElement {
+  const canvas = createCanvas(image.width, image.height);
+  const context = context2d(canvas);
+  const pixels = new ImageData(new Uint8ClampedArray(image.data), image.width, image.height);
+  context.putImageData(pixels, 0, 0);
+  return canvas;
 }
 
 const LOW_DYNAMIC_RANGE = 120;

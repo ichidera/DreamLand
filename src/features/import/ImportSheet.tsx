@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { uid } from '../../domain/shared/ids';
 import type { SurveyDraft } from '../../domain/survey/draft';
 import type { NormalizedBox, ReadingCandidate } from '../../domain/survey/import/candidates';
-import { cropLikelyTooSmall, isLowResolutionPhoto } from '../../domain/survey/import/crop';
+import {
+  CAPTURE_WARNING_LABELS,
+  type CaptureAssessment,
+} from '../../domain/survey/import/capture-quality';
+import { cropLikelyTooSmall } from '../../domain/survey/import/crop';
 import type { SurveyReading } from '../../domain/survey/import/reading';
 import { readingToDraft } from '../../domain/survey/import/reading-to-draft';
 import { cornerLabel } from '../../domain/survey/labels';
@@ -28,6 +32,7 @@ import {
 import { makeCandidateCrop, recordCorrection } from './corrections';
 import { LegalLinks } from '../legal/LegalLinks';
 import { CORRECTION_STORAGE_FAILURE_MESSAGE } from '../../ui/storageMessages';
+import { assessLoadedImage } from './reader/capture';
 import { createCropReader, type CropReader } from './reader/crop-ocr';
 import { isAcceptedImage, readPlanFromBitmap, type ReadProgress } from './reader/ocr';
 
@@ -77,7 +82,7 @@ function makeAssignmentMap(
 
 export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [imageSize, setImageSize] = useState<{ width: number; height: number } | null>(null);
+  const [captureAssessment, setCaptureAssessment] = useState<CaptureAssessment | null>(null);
   const [fileName, setFileName] = useState('');
   const [plotName, setPlotName] = useState('');
   const [status, setStatus] = useState<ImportReadStatus>('idle');
@@ -171,10 +176,20 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     () => new Map(candidates.map((candidate) => [candidate.id, candidate])),
     [candidates],
   );
-  const handleImageSize = useCallback((size: { width: number; height: number }) => {
-    setImageSize(size);
+  const handleImageSize = useCallback(() => {
+    const image = imageRef.current;
+    const session = sessionRef.current;
+    if (!image) {
+      setCaptureAssessment(null);
+      return;
+    }
+    try {
+      const assessment = assessLoadedImage(image);
+      if (sessionRef.current === session) setCaptureAssessment(assessment);
+    } catch {
+      if (sessionRef.current === session) setCaptureAssessment(null);
+    }
   }, []);
-  const lowResolutionPhoto = imageSize ? isLowResolutionPhoto(imageSize.width, imageSize.height) : false;
   const assignmentByTarget = useMemo(
     () => makeAssignmentMap(assignments, candidateById),
     [assignments, candidateById],
@@ -443,7 +458,7 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
     imageUrlRef.current = url;
     fileRef.current = file;
     setImageUrl(url);
-    setImageSize(null);
+    setCaptureAssessment(null);
     setFileName(file.name);
     setPlotName(defaultPlotName(file.name));
     setRows(createInitialRows());
@@ -788,15 +803,47 @@ export function ImportSheet({ onClose, onApply }: ImportSheetProps) {
                     {readError}
                   </p>
                 )}
-                {lowResolutionPhoto && imageSize && (
-                  <p
-                    className="import-info import-resolution-warning"
-                    role="status"
-                    data-testid="import-resolution-warning"
+                {captureAssessment && captureAssessment.warnings.length > 0 && (
+                  <div
+                    className={`import-capture-warning ${captureAssessment.retakeRecommended ? 'is-severe' : ''}`.trim()}
+                    role={captureAssessment.retakeRecommended ? 'alert' : 'status'}
+                    data-testid="import-capture-warning"
                   >
-                    This photo is quite small ({imageSize.width} × {imageSize.height} px). Numbers may be hard to read, so try
-                    a larger photo.
-                  </p>
+                    <div className="import-capture-heading">
+                      <strong>
+                        {captureAssessment.retakeRecommended
+                          ? 'Retake this photo before reading'
+                          : 'Photo quality warning'}
+                      </strong>
+                      {captureAssessment.retakeRecommended && (
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          onClick={openFilePicker}
+                          data-testid="import-retake"
+                        >
+                          Retake photo
+                        </button>
+                      )}
+                    </div>
+                    <p className="import-capture-note">
+                      {captureAssessment.retakeRecommended
+                        ? 'A severe quality problem may make numbers unreliable. Retake the photo if you can — you can still try reading this one.'
+                        : 'This photo may be harder to read. Check each reading against the plan.'}
+                    </p>
+                    <ul className="import-capture-list">
+                      {captureAssessment.warnings.map((warning) => (
+                        <li
+                          key={warning.code}
+                          className={warning.severity === 'severe' ? 'is-severe' : undefined}
+                          data-testid={`import-capture-${warning.code}`}
+                        >
+                          <strong>{CAPTURE_WARNING_LABELS[warning.code]}:</strong> {warning.message}
+                          {warning.severity === 'severe' ? ' Retake recommended.' : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
                 {infoMessage && status !== 'reading' && (
                   <p className="import-info" role="status" data-testid="import-info">

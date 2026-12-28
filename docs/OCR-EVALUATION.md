@@ -4,6 +4,76 @@ This report records how accurately DreamLand's on-device photo reader extracts p
 
 > Photo import is **experimental** and proposes readings only. Every reading still has to be assigned and checked by the owner, and boundaries remain for visualization only — confirm them with a licensed surveyor.
 
+## Capture checks, prep ablation and lighting set (v0.6.0 follow-up, experimental)
+
+This follow-up adds on-load capture quality checks and a switchable, non-generative photo-prep pipeline to the local crop reader. The local benchmark script (`npm run eval:ocr`, `scripts/ocr-eval.mjs`) runs the real on-device reader in a local headless browser on every evaluated plan and every simulated owner box. Plan images, ground-truth values, crop coordinates and detailed per-box readings remain in gitignored local storage (`.scratch/ocr-eval/` and the existing gitignored local plan corpus); only aggregate counts are published here. No external request is made.
+
+**Scoring.** The same eight evaluated plans and 107 simulated owner boxes from the crop evaluation are used. For each field type: **exact** matches within `1e-6` (for bearings, after converting the complete bearing to decimal degrees); **near** is a non-exact reading within 1% for distances/areas or 1° for bearings; **wrong** is a non-blank reading outside the near window; **blank** is no candidate; **wrong + high confidence** is any non-exact, non-blank reading with confidence at or above **80%** (including near-misses, the stricter guardrail used to keep prep steps).
+
+**Prep ablation.** Each prep step is added alone to a baseline with every step off, in the pipeline order perspective/deskew from page corners → background flattening → adaptive threshold or CLAHE → plain bilinear upscale. A step is kept only when it raises total exact matches **and** does not raise wrong-with-high-confidence readings versus baseline.
+
+| Setup / condition | Field | Total | Exact | Near | Wrong | Blank | Wrong + high confidence |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline (no prep) | distance | 47 | 15 (31.9%) | 2 | 8 | 22 | 0 |
+| Baseline (no prep) | bearing | 47 | 7 (14.9%) | 0 | 14 | 26 | 0 |
+| Baseline (no prep) | area | 13 | 11 (84.6%) | 0 | 2 | 0 | 0 |
+| Baseline (no prep) | **total** | **107** | **33 (30.8%)** | **2** | **24** | **48** | **0** |
+| Perspective / deskew | distance | 47 | 15 (31.9%) | 2 | 8 | 22 | 0 |
+| Perspective / deskew | bearing | 47 | 7 (14.9%) | 0 | 14 | 26 | 0 |
+| Perspective / deskew | area | 13 | 11 (84.6%) | 0 | 2 | 0 | 0 |
+| Perspective / deskew | **total** | **107** | **33 (30.8%)** | **2** | **24** | **48** | **0** |
+| Background flattening | distance | 47 | 17 (36.2%) | 2 | 11 | 17 | 0 |
+| Background flattening | bearing | 47 | 6 (12.8%) | 0 | 17 | 24 | 0 |
+| Background flattening | area | 13 | 10 (76.9%) | 0 | 2 | 1 | 0 |
+| Background flattening | **total** | **107** | **33 (30.8%)** | **2** | **30** | **42** | **0** |
+| Adaptive threshold | distance | 47 | 7 (14.9%) | 1 | 12 | 27 | 0 |
+| Adaptive threshold | bearing | 47 | 5 (10.6%) | 0 | 11 | 31 | 1 |
+| Adaptive threshold | area | 13 | 8 (61.5%) | 0 | 3 | 2 | 0 |
+| Adaptive threshold | **total** | **107** | **20 (18.7%)** | **1** | **26** | **60** | **1** |
+| CLAHE | distance | 47 | 22 (46.8%) | 2 | 6 | 17 | 0 |
+| CLAHE | bearing | 47 | 5 (10.6%) | 0 | 18 | 24 | 1 |
+| CLAHE | area | 13 | 8 (61.5%) | 0 | 3 | 2 | 0 |
+| CLAHE | **total** | **107** | **35 (32.7%)** | **2** | **27** | **43** | **1** |
+| Plain 2x bilinear upscale | distance | 47 | 15 (31.9%) | 2 | 9 | 21 | 2 |
+| Plain 2x bilinear upscale | bearing | 47 | 5 (10.6%) | 0 | 21 | 21 | 3 |
+| Plain 2x bilinear upscale | area | 13 | 9 (69.2%) | 0 | 2 | 2 | 0 |
+| Plain 2x bilinear upscale | **total** | **107** | **29 (27.1%)** | **2** | **32** | **44** | **5** |
+
+**Retained prep steps: none.** Perspective/deskew was unchanged on these already straight scans. Background flattening kept total exact matches at 33 but shifted distance/area/bearing results and raised wrong readings from 24 to 30. Adaptive threshold fell to 20 exact and added one high-confidence error. CLAHE raised exact matches by 2 (33 → 35) but added one wrong-with-high-confidence reading, so the guardrail drops it. Plain 2x bilinear upscale fell to 29 exact and added five wrong-with-high-confidence readings. `DEFAULT_PREP_PIPELINE` therefore keeps every step off, while each step remains independently switchable for future datasets and ablations.
+
+**Lighting stress set.** The same eight plans and 107 boxes were transformed synthetically from the original scans and reported separately: **bright** (brightness 1.35, contrast 0.95), **dim** (brightness 0.55), **shadowed** (diagonal black gradient fading to transparent), **angled** (8° rotation at 86% scale on a neutral background) and **far** (55% resolution). Boxes were remapped through each transform. These are synthetic stress conditions, not real photographs.
+
+| Setup / condition | Field | Total | Exact | Near | Wrong | Blank | Wrong + high confidence |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original scan | distance | 47 | 15 (31.9%) | 2 | 8 | 22 | 0 |
+| Original scan | bearing | 47 | 7 (14.9%) | 0 | 14 | 26 | 0 |
+| Original scan | area | 13 | 11 (84.6%) | 0 | 2 | 0 | 0 |
+| Original scan | **total** | **107** | **33 (30.8%)** | **2** | **24** | **48** | **0** |
+| Bright | distance | 47 | 13 (27.7%) | 2 | 10 | 22 | 1 |
+| Bright | bearing | 47 | 5 (10.6%) | 0 | 18 | 24 | 0 |
+| Bright | area | 13 | 10 (76.9%) | 0 | 1 | 2 | 0 |
+| Bright | **total** | **107** | **28 (26.2%)** | **2** | **29** | **48** | **1** |
+| Dim | distance | 47 | 0 (0.0%) | 0 | 0 | 47 | 0 |
+| Dim | bearing | 47 | 0 (0.0%) | 0 | 0 | 47 | 0 |
+| Dim | area | 13 | 0 (0.0%) | 0 | 0 | 13 | 0 |
+| Dim | **total** | **107** | **0 (0.0%)** | **0** | **0** | **107** | **0** |
+| Shadowed | distance | 47 | 5 (10.6%) | 1 | 1 | 40 | 0 |
+| Shadowed | bearing | 47 | 3 (6.4%) | 0 | 4 | 40 | 1 |
+| Shadowed | area | 13 | 3 (23.1%) | 0 | 0 | 10 | 0 |
+| Shadowed | **total** | **107** | **11 (10.3%)** | **1** | **5** | **90** | **1** |
+| Angled (8°, 86% scale) | distance | 47 | 10 (21.3%) | 1 | 10 | 26 | 0 |
+| Angled (8°, 86% scale) | bearing | 47 | 2 (4.3%) | 0 | 20 | 25 | 2 |
+| Angled (8°, 86% scale) | area | 13 | 2 (15.4%) | 0 | 6 | 5 | 0 |
+| Angled (8°, 86% scale) | **total** | **107** | **14 (13.1%)** | **1** | **36** | **56** | **2** |
+| Far (55% resolution) | distance | 47 | 2 (4.3%) | 0 | 4 | 41 | 0 |
+| Far (55% resolution) | bearing | 47 | 3 (6.4%) | 0 | 5 | 39 | 0 |
+| Far (55% resolution) | area | 13 | 3 (23.1%) | 0 | 3 | 7 | 0 |
+| Far (55% resolution) | **total** | **107** | **8 (7.5%)** | **0** | **12** | **87** | **0** |
+
+**Lighting findings.** Bright scans lose about a quarter of exact matches (33 → 28); shadowed and angled scans fall to roughly one in ten or one in eight; far plans fall to 7.5% exact. The dim synthetic condition produced no candidates because the darkened crops fell below the reader's usable range. None of the lighting results were used to weaken the prep guardrail or add a pipeline step; they show that dim, shadowed, angled and small-text photos still need better capture or a retake, which is why the on-load checks ask for one when a problem is severe.
+
+**On-load capture checks.** When a photo loads, the app analyses a bounded copy (local only) for blur (Laplacian variance), exposure (256-bin luminance histogram mean/spread), glare (clipped highlight share, with normal white page background excluded from the glare warning) and image size. Each concern produces at most one plain-language warning, and any severe finding sets a retake prompt; checks never block a reading. Thresholds are named constants in `capture-quality.ts` and are covered by synthetic-image unit tests, along with every prep step and pipeline switch.
+
 ## Current crop reader (v0.4.0 + follow-up, experimental)
 
 The primary photo-import path now asks the owner to draw a small box around one value (or tap one), reads only that crop locally, and keeps the plan beside the assignment table. A warm Tesseract worker is reused across boxes in one import session.
@@ -152,7 +222,7 @@ If `public/ocr/` is missing, the reader stops with a clear message telling the o
 
 ## Scope and limitations
 
-- This evaluates printed measurement extraction only: boundary distances, boundary bearings and stated areas. It does not score corner-point tables, trees/markers, stamps, handwriting or tilted/low-light photos.
+- This evaluates printed measurement extraction only: boundary distances, boundary bearings and stated areas. It does not score corner-point tables, trees/markers, stamps, handwriting or unconstrained real photographs; the bright/dim/shadowed/angled/far lighting set is a synthetic stress test built from the same plan scans, not real captures.
 - Results come from one browser (Edge) on one machine with the shipped `eng` model. Different hardware, photos or future model/preprocessing changes may produce different counts.
 - The evaluation is intentionally small and manual. It is a reality check for local photo import, not a benchmark for surveying accuracy.
 - Because OCR is still unreliable on real plans, DreamLand keeps the owner in the loop: nothing is auto-placed, every reading is editable, unreadable fields stay blank, and the import reminder asks the owner to check every value before trusting the import.

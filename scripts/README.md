@@ -28,6 +28,20 @@ Requirements: Node.js 22+, dependencies installed (`npm install`), `public/ocr/`
 
 Browsers: the script tries `PW_CHANNEL` when set, then Microsoft Edge, then Chrome, then Playwright's bundled Chromium. Set `PW_CHANNEL=msedge` or `PW_CHANNEL=chrome` to force one.
 
+## `ocr-eval.mjs`
+
+Runs the real on-device crop reader in a local headless browser against every evaluated real plan in the local ground truth, and scores readings per field type (`distance`, `bearing`, `area`): exact match, within 1% / 1° near miss, wrong, blank and wrong with high confidence (non-exact, non-blank reading with confidence at or above 80%). It also runs a synthetic lighting set — `bright`, `dim`, `shadowed`, `angled` and `far` — from the same plans, reported separately (`original` is the unmodified plan).
+
+```bash
+npm run eval:ocr
+npm run eval:ocr -- --skip-lighting
+npm run eval:ocr -- --ids=1,8 --conditions=original,bright
+```
+
+The script reads local-only inputs from gitignored `.scratch/ocr-eval/ground-truth.json` and `ground-truth-positions.json` and plan images from `.scratch/ocr-eval/plans/` when present (otherwise the existing gitignored `survey-samples/` corpus without moving files). Detailed per-box results go only under gitignored `.scratch/ocr-eval/results/`; the console and committed [`../docs/OCR-EVALUATION.md`](../docs/OCR-EVALUATION.md) contain aggregate counts only. Never commit real plans, crops, ground truth or detailed results.
+
+The ablation runs the baseline crop reader and each prep step on its own (perspective/deskew from page corners, background flattening, adaptive threshold, CLAHE, plain 2x bilinear upscale) on the original condition. A step is retained only when it improves total exact matches without raising wrong-with-high-confidence readings; the adopted combination then runs under the normal and lighting conditions. Requirements: Node.js 22+, dependencies installed, `public/ocr/` vendored by `npm install` (or `npm run postinstall`), Node/Vite local server and an installed Edge, Chrome or Playwright Chromium (override with `PW_CHANNEL`). No external request is made; only locally served reader modules and engine assets are used.
+
 ## `vendor-ocr-assets.mjs`
 
 Runs automatically as the `postinstall` script after `npm install`:

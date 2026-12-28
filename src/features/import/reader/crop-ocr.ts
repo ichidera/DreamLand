@@ -10,7 +10,27 @@ import {
   type CropReadStrategy,
 } from '../../../domain/survey/import/crop';
 import type { NormalizedBox, ReadingCandidate } from '../../../domain/survey/import/candidates';
-import { createCanvas, context2d, drawTransformed } from './canvas';
+import {
+  DEFAULT_PREP_PIPELINE,
+  detectPageCorners,
+  hasNonPerspectivePrepSteps,
+  mapBoxThroughPerspective,
+  normalizePrepOptions,
+  planPagePerspective,
+  runPrepPipeline,
+  warpPerspective,
+  type PageCorners,
+  type PerspectiveGeometry,
+  type PrepPipelineInput,
+  type PrepPipelineOptions,
+} from '../../../domain/survey/import/prep';
+import {
+  canvasToPixelImage,
+  createCanvas,
+  context2d,
+  drawTransformed,
+  pixelImageToCanvas,
+} from './canvas';
 import {
   abortError,
   loadOcrEngine,
@@ -56,26 +76,60 @@ export interface CropReader {
   read(bitmap: ImageBitmap, box: NormalizedBox, options?: CropReadOptions): Promise<CropReadResult>;
   close(): Promise<void>;
   strategy: CropReadStrategy;
+  prep: PrepPipelineOptions;
 }
+
+export interface CropReaderOptions {
+  strategy?: Partial<CropReadStrategy>;
+  prep?: PrepPipelineInput;
+}
+
+interface PreparedPage {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  geometry: PerspectiveGeometry | null;
+}
+
+const PAGE_EDGE_TOLERANCE_PX = 2;
 
 export function normalizeCropStrategy(strategy?: Partial<CropReadStrategy>): CropReadStrategy {
   return { ...DEFAULT_CROP_READ_STRATEGY, ...strategy };
 }
 
-function cropSourceToCanvas(bitmap: ImageBitmap, box: NormalizedBox): HTMLCanvasElement {
+function cornersFillFrame(corners: PageCorners, width: number, height: number): boolean {
+  const near = (value: number, target: number) => Math.abs(value - target) <= PAGE_EDGE_TOLERANCE_PX;
+  return (
+    near(corners.topLeft.x, 0) &&
+    near(corners.topLeft.y, 0) &&
+    near(corners.topRight.x, width - 1) &&
+    near(corners.topRight.y, 0) &&
+    near(corners.bottomRight.x, width - 1) &&
+    near(corners.bottomRight.y, height - 1) &&
+    near(corners.bottomLeft.x, 0) &&
+    near(corners.bottomLeft.y, height - 1)
+  );
+}
+
+function cropSourceToCanvas(
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
+  box: NormalizedBox,
+): HTMLCanvasElement {
   const clamped = clampNormalizedBox(box);
-  const bw = (clamped.x1 - clamped.x0) * bitmap.width;
-  const bh = (clamped.y1 - clamped.y0) * bitmap.height;
+  const bw = (clamped.x1 - clamped.x0) * sourceWidth;
+  const bh = (clamped.y1 - clamped.y0) * sourceHeight;
   if (bw < 2 || bh < 2) {
     throw new Error('That box is too small to read. Draw a slightly larger box around one number.');
   }
   // Keep only a hair of the source outside the owner's box to preserve glyph
   // edges. Any wider source padding would pull neighbouring labels into the
   // crop, so the reading margin is synthetic white space instead.
-  const sx = Math.max(0, Math.floor(clamped.x0 * bitmap.width) - CROP_SOURCE_MARGIN_PX);
-  const sy = Math.max(0, Math.floor(clamped.y0 * bitmap.height) - CROP_SOURCE_MARGIN_PX);
-  const ex = Math.min(bitmap.width, Math.ceil(clamped.x1 * bitmap.width) + CROP_SOURCE_MARGIN_PX);
-  const ey = Math.min(bitmap.height, Math.ceil(clamped.y1 * bitmap.height) + CROP_SOURCE_MARGIN_PX);
+  const sx = Math.max(0, Math.floor(clamped.x0 * sourceWidth) - CROP_SOURCE_MARGIN_PX);
+  const sy = Math.max(0, Math.floor(clamped.y0 * sourceHeight) - CROP_SOURCE_MARGIN_PX);
+  const ex = Math.min(sourceWidth, Math.ceil(clamped.x1 * sourceWidth) + CROP_SOURCE_MARGIN_PX);
+  const ey = Math.min(sourceHeight, Math.ceil(clamped.y1 * sourceHeight) + CROP_SOURCE_MARGIN_PX);
   const sw = Math.max(CROP_MIN_SIDE_PX, ex - sx);
   const sh = Math.max(CROP_MIN_SIDE_PX, ey - sy);
 
@@ -86,7 +140,7 @@ function cropSourceToCanvas(bitmap: ImageBitmap, box: NormalizedBox): HTMLCanvas
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
   context.drawImage(
-    bitmap,
+    source,
     sx,
     sy,
     sw,
@@ -96,9 +150,6 @@ function cropSourceToCanvas(bitmap: ImageBitmap, box: NormalizedBox): HTMLCanvas
     sw,
     sh,
   );
-  // Crop contrast is left unmodified: percentile stretching amplified paper
-  // stripes and blurred bytes in low-resolution plan crops, while the tight
-  // one-value crop already isolates the glyphs from surrounding linework.
   return canvas;
 }
 
@@ -136,8 +187,10 @@ function normalizeReadError(error: unknown, aborted: boolean, signal?: AbortSign
   );
 }
 
-export function createCropReader(options: { strategy?: Partial<CropReadStrategy> } = {}): CropReader {
+export function createCropReader(options: CropReaderOptions = {}): CropReader {
   const strategy = normalizeCropStrategy(options.strategy);
+  const prep =
+    options.prep === undefined ? { ...DEFAULT_PREP_PIPELINE } : normalizePrepOptions(options.prep);
   let worker: WorkerLike | null = null;
   let workerPromise: Promise<WorkerLike> | null = null;
   let disposed = false;
@@ -145,6 +198,43 @@ export function createCropReader(options: { strategy?: Partial<CropReadStrategy>
   let candidateSequence = 0;
   let progressSink: ((progress: ReadProgress) => void) | null = null;
   let passState = { index: 0, total: 1 };
+  let pageCache: { bitmap: ImageBitmap; page: PreparedPage } | null = null;
+
+  const preparePage = (bitmap: ImageBitmap): PreparedPage => {
+    if (!prep.perspective) {
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, geometry: null };
+    }
+    if (pageCache?.bitmap === bitmap) return pageCache.page;
+    let page: PreparedPage = {
+      source: bitmap,
+      width: bitmap.width,
+      height: bitmap.height,
+      geometry: null,
+    };
+    try {
+      const pageCanvas = createCanvas(bitmap.width, bitmap.height);
+      context2d(pageCanvas).drawImage(bitmap, 0, 0);
+      const pixels = canvasToPixelImage(pageCanvas);
+      const corners = prep.corners ?? detectPageCorners(pixels);
+      if (corners && !cornersFillFrame(corners, bitmap.width, bitmap.height)) {
+        const geometry = planPagePerspective(corners);
+        if (geometry) {
+          const warped = warpPerspective(pixels, geometry);
+          page = {
+            source: pixelImageToCanvas(warped),
+            width: geometry.width,
+            height: geometry.height,
+            geometry,
+          };
+        }
+      }
+    } catch {
+      // If deskew cannot read the page, fall back to the untouched photo.
+      page = { source: bitmap, width: bitmap.width, height: bitmap.height, geometry: null };
+    }
+    pageCache = { bitmap, page };
+    return page;
+  };
 
   const terminateWorker = (): void => {
     const current = worker;
@@ -228,7 +318,25 @@ export function createCropReader(options: { strategy?: Partial<CropReadStrategy>
 
     let base: HTMLCanvasElement;
     try {
-      base = cropSourceToCanvas(bitmap, box);
+      const preparedPage = preparePage(bitmap);
+      const mappedBox = preparedPage.geometry
+        ? mapBoxThroughPerspective(box, preparedPage.geometry, bitmap.width, bitmap.height)
+        : box;
+      base = cropSourceToCanvas(
+        preparedPage.source,
+        preparedPage.width,
+        preparedPage.height,
+        mappedBox,
+      );
+      if (hasNonPerspectivePrepSteps(prep)) {
+        const prepared = runPrepPipeline(canvasToPixelImage(base), {
+          backgroundFlatten: prep.backgroundFlatten,
+          tone: prep.tone,
+          upscale: prep.upscale,
+          upscaleFactor: prep.upscaleFactor,
+        });
+        base = pixelImageToCanvas(prepared.image);
+      }
     } catch (error) {
       progressSink = null;
       throw error instanceof Error ? error : new Error('That box could not be prepared for reading.');
@@ -311,6 +419,7 @@ export function createCropReader(options: { strategy?: Partial<CropReadStrategy>
   const close = async (): Promise<void> => {
     disposed = true;
     progressSink = null;
+    pageCache = null;
     const pending = workerPromise;
     const current = worker;
     worker = null;
@@ -322,5 +431,5 @@ export function createCropReader(options: { strategy?: Partial<CropReadStrategy>
     }
   };
 
-  return { read, close, strategy };
+  return { read, close, strategy, prep };
 }
